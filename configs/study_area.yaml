@@ -1,0 +1,9 @@
+# Pilot study area (D-001, approved 2026-10-29): Yaba–Bariga, Lagos.
+#
+# Boundary: union of Lagos Mainland LGA (contains Yaba LCDA) and Shomolu LGA (contains Bariga LCDA)
+# from OpenStreetMap. OSM has no LCDA polygons, so this is a proxy that also includes Ebute Metta,
+# Iddo, Otto and Shomolu. Replace it with official LCDA boundaries when available.
+
+name: Yaba–Bariga, Lagos
+bbox: null
+boundary_geojson: boundaries/yaba_bariga.geojson

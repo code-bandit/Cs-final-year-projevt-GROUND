@@ -1,0 +1,94 @@
+# Experiment configuration (handbook §18). Every value here is a decision; record changes in docs/decisions.md.
+
+study:
+  name: ground-flood-pilot
+  timezone_display: Africa/Lagos
+  storage_timezone: UTC
+  # D-001. Resolution 8: at 7 the pilot is 8 cells in one CV block. CV blocks are resolution-7 parents.
+  grid: { type: h3, resolution: 8, cv_block_resolution: 7, version: yaba-bariga-r8-v1 }
+
+target:                                                              # D-002
+  hazard: flood
+  window_hours: 24
+  interval: "[start, end)"
+  issue_hour_utc: 12
+  states: [positive, negative, unknown]
+
+forecast:                                                            # D-004
+  source: open-meteo-previous-runs
+  variables: [precipitation]
+  # Named models, never best_match (its underlying model changes over time). All three are archived
+  # from early 2024; ecmwf_ifs (9 km) only from 2025-10-01, so it can't be used for training.
+  models: [ecmwf_ifs025, gfs_seamless, icon_seamless]
+  max_lead_offset_days: 3       # the rule only needs N = 1 and 2; 3 is a margin for gaps
+  publication_delay_hours: 9    # docs give no delay; 9 h is conservative for ECMWF open data
+  allow_stitched_in_primary: false
+  live_uses_training_rule: true
+
+rainfall_obs:
+  feature_product: imerg-early  # never imerg-final for features (§5.2)
+  label_product: imerg-final
+  antecedent_hours: [6, 24, 72]
+
+terrain:                                                             # D-013
+  dem_product: fabdem           # buildings and forests removed; cop30 is the sensitivity check
+  sensitivity_products: [cop30]
+  buffer_deg: 0.05              # crop margin so upstream drainage outside the pilot counts
+  stream_threshold_km2: 0.5     # contributing area that defines a drainage line for HAND
+  hand_low_m: 1.0               # 5 m saturates in flat Lagos (median cell 99% "low"); 1 m ≈ road-impassable depth
+
+built:                                                               # D-015
+  source: openstreetmap-overpass
+  snapshot_date: "2026-03-31"     # state of OSM the day before the hold-out starts (§5.2)
+  sensitivity_dates: ["2024-01-01"]   # before most pilot buildings were mapped (17-18 May 2024 event)
+  bbox_buffer_deg: 0.01           # cell edges reach ~0.5 km beyond the outermost centroids
+  tiles_per_side: 4               # 16 small Overpass queries per category; large responses break
+  road_width_m:                   # assumed paved width per class, for the impervious share
+    motorway: 20
+    trunk: 15
+    primary: 12
+    secondary: 10
+    tertiary: 8
+    unclassified: 6
+    residential: 6
+    living_street: 5
+    service: 4
+    motorway_link: 8
+    trunk_link: 8
+    primary_link: 7
+    secondary_link: 7
+    tertiary_link: 6
+
+features:
+  require_available_at: true
+  exclude_label_evidence_reports: true
+  yearly_imagery_lag_years: 1
+
+labels:                                                              # D-003
+  protocol_version: v1-draft
+  label_model_fit_period: train
+  positive_p: 0.7
+  negative_p: 0.3
+  require_negative_basis: true
+  qualifying_severity: 2
+  dry_window_mm: 5.0
+  sar_could_flood_mm: null      # set from training data before using the SAR negative basis
+
+splits:                                                              # D-005
+  train: ["2024-01-01", "2025-07-31"]
+  development: ["2025-08-08", "2025-12-31"]
+  holdout: ["2026-04-01", "2026-10-31"]
+  gap_days: 7
+  frozen: false                 # set true only when evaluation_protocol.md is frozen
+
+evaluation:
+  split: temporal
+  freeze_holdout: true
+  random_row_split_allowed: false
+  headline_on_reviewed_labels_only: true
+  bootstrap_resamples: 1000
+  rainy_window_mm: null         # set on training data (§9.4)
+
+conformal: { alpha: 0.10, class_conditional: true }                 # D-007
+
+warnings: { create_drafts: true, require_human_review: true, public_notifications_enabled: false }
