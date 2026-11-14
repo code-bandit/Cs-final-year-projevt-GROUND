@@ -1,0 +1,130 @@
+# Decision log
+
+Format (handbook §15): context, options, decision, reason, evidence, trade-offs, revisit if.
+Status is **open** (not decided), **proposed** (written down, team has not agreed) or **accepted**.
+
+| ID | Topic | Status |
+|---|---|---|
+| D-001 | Pilot area and H3 resolution | area accepted; boundary proxy and resolution 8 proposed |
+| D-002 | 24-hour target and issue hour | proposed |
+| D-003 | Positive, negative and unknown | proposed (protocol v1 draft) |
+| D-004 | Previous Runs `available_at` rule and delay | checked against docs and live API; proposed |
+| D-005 | Train, development and hold-out boundaries | proposed |
+| D-006 | Threshold cost ratio | open |
+| D-007 | Conformal α and class-conditional choice | proposed |
+| D-008 | Phase 1 exclusions | proposed |
+| D-009 | C# API + React vs Streamlit fallback | proposed |
+| D-010 | No cross-module foreign keys (Phase 2) | proposed |
+| D-011 | Antecedent rain windows end at T − latency | proposed |
+| D-012 | Label conflicts become unknown and go to review | proposed |
+| D-013 | DEM product and terrain settings | proposed |
+| D-014 | IMERG source, subsetting and cell assignment | proposed; download not yet run (needs Earthdata login) |
+| D-015 | Built-environment proxy from dated OpenStreetMap | proposed |
+
+---
+
+## D-001 Pilot area and H3 resolution
+- **Area — accepted 2026-10-29:** Yaba–Bariga, Lagos. Start here, establish a working pipeline, and expand once this area is validated.
+- **Boundary — proposed:** OpenStreetMap has Yaba and Bariga only as points, with no LCDA polygons. The boundary file (`configs/boundaries/yaba_bariga.geojson`) is the union of Lagos Mainland LGA (OSM relation 5403871, contains Yaba LCDA) and Shomolu LGA (relation 3718199, contains Bariga LCDA): 33 km². It also includes Ebute Metta, Iddo, Otto and Shomolu. Replace it with official LCDA boundaries (for example from Lagos State GIS) when available; the grid test will flag the change.
+- **Resolution — proposed: 8** (about 0.6 km² per cell), with resolution-7 parents as spatial-CV blocks.
+
+  | Resolution | Cells | CV blocks |
+  |---|---|---|
+  | 7 | 8 | 1 (res-5 parents) |
+  | 8 | 55 | 14 (res-7 parents) |
+  | 9 | 367 | 16 (res-7 parents) |
+
+  At 7, spatial CV and the RQ3 geography test are impossible. At 9, most cells would never have evidence.
+- **Forecast resolution caveat:** the forecast models are much coarser than the cells (ECMWF 0.25° ≈ 28 km; GFS and ICON map the pilot to 1–2 grid points). In June 2024 the median within-day spread of forecast rain across cells was 0.6 mm, so weather is almost uniform across the pilot. Differences between cells must come from terrain and the built environment, which is exactly what RQ3 tests.
+- **Revisit if:** evidence locations are mostly street-precise and dense enough for resolution 9. Never change the resolution to improve a score.
+
+## D-002 Target and issue hour — proposed
+- **Decision:** flood impact in [T, T + 24 h), issued daily at 12:00 UTC (13:00 Lagos). Called "next 24 hours", never "tomorrow".
+- **Reason:** handbook §2. Midday issue gives operators the afternoon and evening, when convective rain peaks.
+- **Revisit if:** operators in the RQ5 sessions need an earlier issue time.
+
+## D-003 Label states — proposed
+- **Decision:** three states, rules in `docs/label_protocol.md` and `ml/src/ground/labels/protocol.py`.
+- **Open points:** `sar_could_flood_mm` is unset, so SAR negatives are off until it is chosen on training data.
+
+## D-004 Previous Runs `available_at` — proposed (checked 2026-10-29)
+- **Decision:** `available_at = (valid_time − N × 24 h) + 9 h`; use the smallest N ≥ 1 available at T; live inference uses the same rule. Models: `ecmwf_ifs025`, `gfs_seamless`, `icon_seamless`.
+- **What the checks found:**
+  1. **Definition** (Open-Meteo docs): "_previous_day1 is the value that was predicted 24 hours before valid time." Global models run every 6 h, so the run started at or before h − 24 h. Using exactly h − N × 24 h is the latest possible start, so the rule is conservative.
+  2. **Archive start** (live API, Lagos): `gfs_seamless` and `icon_seamless` day-1 from **2024-01-19 12:00**, day-2 a day later; `ecmwf_ifs025` from **2024-02-03 22:00**. No gaps after the start. `ecmwf_ifs` (9 km) only from 2025-10-01, so it is excluded. The handbook's "January 2024" is approximate.
+  3. **Response format** (live API): several locations come back as a list in request order; with several models, keys end in `_<model>`; times are ISO strings in GMT. Matches the code.
+  4. **Publication delay:** the docs give none. 9 h is used because ECMWF open data can take several hours after the run; a later `available_at` can only make the rule stricter. With 9 h, window hours 0–15 use day-1 and 16–23 use day-2.
+  5. **`best_match` is unsafe:** it returned data from January 2024 at the same grid points `ecmwf_ifs` uses, although `ecmwf_ifs` starts only in October 2025, so its underlying model changed over time. The config now rejects it.
+- **Verified:** stored values for a sample cell and day match a fresh API call for all 24 hours.
+- **Revisit if:** Open-Meteo publishes real delays per model, or the archive is extended back.
+
+## D-005 Splits — proposed
+- **Decision:** train 2024-01-01 → 2025-07-31; development 2025-08-08 → 2025-12-31; hold-out 2026-04-01 → 2026-10-31; 7-day gaps. Fixed after the data audit and before modelling.
+- **Note:** with all three forecast models, complete windows start on issue day 2024-02-04 (D-004). The data audit (2026-11-11) counts 34 incomplete issue days (2024-01-01 to 2024-02-03), all in the training period: 95.3% of feature rows are complete. Before 2026-11-11 the feature code marked 20 Jan to 2 Feb 2024 complete although ECMWF was absent; fixed, and features rebuilt (same `wx-v1` name, since nothing had used them yet).
+- **Guard:** `evaluation/splits.py` refuses hold-out data unless `splits.frozen: true`, `allow_holdout=True` and `GROUND_HOLDOUT_UNLOCK=evaluation-protocol-frozen` all agree.
+
+## D-006 Threshold cost ratio — open
+- **To decide with operators:** how many false alarms one missed flood is worth.
+
+## D-007 Conformal — proposed
+- **Decision:** α = 0.10, class-conditional. A class needs ≥ 9 calibration examples; below that its coverage is "not estimable".
+
+## D-008 Phase 1 exclusions — proposed
+- GNN, embeddings, advisor, push alerts, heat, mobile app, active learning (handbook §0).
+
+## D-009 Interface — proposed
+- ASP.NET Core API + React dashboard; Streamlit if Milestone 4 slips.
+
+## D-010 No cross-module foreign keys — proposed (Phase 2)
+
+## D-011 Antecedent windows end at T − latency — proposed
+- **Context:** IMERG Early arrives about 4 h late. A window ending at T would always miss its last 4 hours, so `ante_rain_6h` would really be a 2-hour total.
+- **Decision:** `ante_rain_<h>h` = rain observed in [T − latency − h, T − latency).
+- **Trade-off:** the most recent 4 hours of rain are not used. Forecast rain over the window partly covers them.
+
+## D-012 Label conflicts — proposed
+- **Context:** a cell-window can have a credible flood report and a negative basis (for example, a dry-window reading), usually because of location or timing errors in one of them.
+- **Decision:** the label is unknown and the item goes to the review queue. A reviewer's decision is stored with `method = 'reviewed'`.
+- **Alternative rejected:** letting the report win would turn rainfall-product errors into positives without anyone looking.
+
+## D-013 DEM product and terrain settings — proposed
+- **Context:** Copernicus GLO-30 (the handbook's DEM) is a surface model: it includes roofs and trees. In the pilot it reads 0–37 m, while ground level is roughly 0–10 m.
+- **Decision:** **FABDEM V1-2** (Copernicus GLO-30 with buildings and forests removed) is the primary DEM; Copernicus GLO-30 is kept as a sensitivity check. Only the Lagos tile (N06E003, 12.6 MB) is extracted from the 1.1 GB archive, by HTTP range requests.
+- **Evidence (pilot, 55 cells):** Copernicus is on average 1.9 m higher and its mean slope is 3.8× FABDEM's (rooftop edges read as slopes). The two agree on ranking cells by elevation (Spearman 1.00) and HAND (0.96), but not by slope (0.68).
+- **Settings:**
+  - crop = pilot extent + 0.05° (about 5.5 km), so drainage from outside the pilot is counted;
+  - drainage lines for HAND = contributing area ≥ 0.5 km²;
+  - `phy_low_hand_frac` threshold **1 m**, not the handbook's 5 m: at 5 m the median cell is 99% "low" and the feature barely varies; at 1 m the cell values spread most (IQR 0.26–0.86). One metre is also roughly the depth at which roads become impassable (severity 2). Chosen before any labels exist, so not tuned to outcomes;
+  - `phy_water_frac` = share of pixels at or below 0 m (lagoon). Ten cells are more than half water. They are kept, not dropped: waterfront communities such as Makoko are in the pilot.
+- **Trade-offs:** FABDEM's licence is CC BY-NC-SA 4.0: fine for the thesis, but any derived dataset we publish must also be non-commercial and share-alike. Report this in the data statement.
+- **Revisit if:** a better water mask is added (for example ESA WorldCover), or a drainage-network survey becomes available for the pilot.
+
+## D-014 IMERG source, subsetting and cell assignment — proposed (2026-11-11)
+- **Context:** antecedent-rain features need IMERG Early (D-011) and dry-window negatives need IMERG Final (D-003). Whole global files are about 10 MB each, 48 per day, so 2024–2025 would be about 350 GB per product.
+- **Decision:** download only the pilot pixels from NASA GES DISC by OPeNDAP (DAP2 ASCII), one request per half-hour file, products `GPM_3IMERGHHE.07` (Early, features), `GPM_3IMERGHH.07` (Final, labels) and optionally `GPM_3IMERGHHL.07` (Late). Code: `ml/src/ground/ingest/imerg.py`; step `python -m ground.pipeline rainfall`.
+- **What was checked (public catalog and metadata, 2026-11-11):**
+  1. File names: `3B-HHR-E.MS.MRG.3IMERG.<date>-S<hhmmss>-E<hhmmss>.<minute of day>.V07B.HDF5` (Final has no `-E`/`-L`). The code reads each day's catalog instead of guessing names, and takes the latest version if a slot has several.
+  2. `precipitation` is `[time=1][lon=3600][lat=1800]`, mm/hr, fill value −9999.9. Every response also returns the pixel lon/lat, and the code stops if they are not the expected centres.
+  3. Data requests redirect to the Earthdata login. **Not yet checked:** the exact DAP2 ASCII layout of a real response. The parser is tested on the documented layout; run one day first once a login exists, then mark this verified.
+- **Cell assignment:** each cell takes the pixel containing its centroid. **The 55 cells fall in only 3 IMERG pixels** (lon index 1833–1834, lat 964–965; 17, 32 and 6 cells). Like the forecasts (D-001), observed rain is almost uniform across the pilot; between-cell differences must come from terrain and the built environment.
+- **Gaps:** a missing file or a fill value gives no row, so it counts as unobserved time (`miss_ante_hours`; Final label rain becomes NaN), never as zero rain.
+- **Hold-out:** downloading Final (the label product) for any hold-out day needs the hold-out unlock (§9.1). Early is a feature input and is guarded by the features step.
+- **Limitation:** the archive holds V07 Early/Late **reprocessed** retrospectively, not the V06 files that were live in early 2024. Each Early value still uses only data available about 4 h after observation (the Early algorithm has no backward pass), so the timing rule holds, but the values are not exactly what an operator would have seen. Report this in the thesis.
+- **Final latency:** Final arrives about 3.5 months after the month ends, so hold-out (April–October 2026) labels that need Final can't be finished before about February 2027. Plan the final hold-out run accordingly.
+- **Revisit if:** the real ASCII response differs from the parser's assumption, downloads are too slow (then try GES DISC's subsetting service), or a denser gauge source becomes available.
+
+## D-015 Built-environment proxy from dated OpenStreetMap — proposed (2026-11-12)
+- **Context:** §5.2 allows OSM only as a dated snapshot before the hold-out, or with a stated limitation. Overpass `[date:...]` returns OSM as it was on a past day, so a dated snapshot is possible.
+- **Mapping history in the pilot (Overpass, building ways in the bounding box):** 36,595 on 2024-01-01, 43,389 on 2024-05-01, 76,549 on 2024-07-01, 77,190 on 2025-01-01, 77,302 on 2026-03-31. The jump is one organised event: of a 3,000-edit sample of buildings added May–June 2024, almost all new ones were created on 17–18 May 2024 in 37 changesets by 9 mappers, tagged plain `building=yes`. That is before the June–July floods, so it does not look like flood-response mapping.
+- **Decision:** one static snapshot, **2026-03-31** (the day before the hold-out), as the primary features; **2024-01-01** (before the mapping event) as a sensitivity version. The step refuses any snapshot on or after the hold-out start. The buildings existed throughout; what changed in 2024 is mapping effort, not the city.
+- **Features** (`ml/src/ground/features/built.py`): `built_impervious_frac` (union of building footprints, road surfaces from centre lines × width per class in `experiment.yaml`, and parking), `built_building_frac`, `built_building_per_km2`, `built_road_km_per_km2`, `built_drain_km_per_km2`. Shares use the whole cell area; bridges and tunnels are excluded (Third Mainland Bridge crosses the pilot).
+- **Results (2026-03-31):** 49,522 buildings in the 55 cells. Impervious share: median 0.33, max 0.48; on the 38 mostly-land cells (water < 10%) median 0.38, 10th percentile 0.23. All 9 cells under 5% are more than half lagoon. 26 cells have any mapped drain.
+- **Sensitivity (2024-01-01 vs 2026-03-31, 55 cells):** buildings 26,820 → 49,522; 18 cells gained more than 500. Median building share 0.11 → 0.23, impervious 0.19 → 0.33. Cell ranks agree only partly for buildings (Spearman 0.70) and impervious share (0.79); roads barely change (0.99). The snapshot changes **which cells look built up**, so every RQ3 result with built features must be repeated with the 2024-01-01 version.
+- **Limitations:**
+  1. `built_impervious_frac` is a **lower bound** (unmapped lanes, paved yards and informal roads are missing); the cap near 0.5 in dense Yaba is a mapping limit, not reality.
+  2. Drain mapping is sparse and uneven; treat `built_drain_km_per_km2` as "mapped drains", and don't give it a monotonic constraint.
+  3. Built share and low terrain are correlated (Spearman −0.56 with `phy_low_hand_frac`): low ground by the lagoon is less built. RQ3 ablations must report this, since the two groups can stand in for each other.
+  4. Road widths are assumptions, not measurements.
+- **Not used:** present-day OSM (would include edits made after the hold-out started). A satellite built-up layer (e.g. GHSL GHS-BUILT-S) would avoid mapping-effort bias and could be a later check.
+- **Revisit if:** the 2024-01-01 sensitivity version changes the RQ3 conclusion, or official land-cover data for Lagos becomes available.
+
