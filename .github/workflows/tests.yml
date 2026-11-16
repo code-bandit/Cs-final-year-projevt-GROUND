@@ -1,0 +1,19 @@
+# Handbook §12: a failing test blocks a merge. Runs on GitHub once the repo is pushed.
+name: tests
+on: [push, pull_request]
+jobs:
+  ml:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.9", "3.11"]
+    defaults:
+      run:
+        working-directory: ml
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
