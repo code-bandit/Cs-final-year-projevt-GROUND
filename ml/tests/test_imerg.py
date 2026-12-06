@@ -39,6 +39,12 @@ class FakeClient:
         self.names, self.missing, self.calls = names, set(missing), []
         self.values = values or [[2.0, 0.0], [-9999.9, 1.0]]
 
+    def get_public(self, url):
+        """CMR granule search: titles are '<short name>:<file name>'."""
+        self.calls.append(url)
+        import json
+        return json.dumps({"feed": {"entry": [{"title": f"GPM_3IMERGHHE.07:{n}"} for n in self.names]}})
+
     def get(self, url, allow_404=False):
         self.calls.append(url)
         if url.endswith("contents.html"):
@@ -158,3 +164,33 @@ def test_rebuild_skips_rainfall_rather_than_building_half_a_file(experiment, tmp
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("{}")
     assert pipeline.rainfall_ready(experiment, "imerg-early", date(2024, 6, 1), date(2024, 6, 2), offline=True) is None
+
+
+# Exactly what NASA's cloud OPeNDAP server returned on 2026-12-06 (2024-06-05 15:00 UTC, dry half-hour).
+CLOUD_ASCII = """Dataset: 3B-HHR-E.MS.MRG.3IMERG.20240605-S150000-E152959.0900.V07B.HDF5
+/Grid/lat_bnds.lat, 6.45, 6.55
+
+/Grid/precipitation.lon, 3.35, 3.45
+/Grid/precipitation.precipitation[0][0], 0, 0
+/Grid/precipitation.precipitation[0][1], 0, 0
+"""
+
+
+def test_cloud_opendap_ascii_is_parsed_and_its_grid_checked():
+    p = imerg.parse_ascii(CLOUD_ASCII)
+    assert p == {"precipitation": [[0.0, 0.0], [0.0, 0.0]], "lon": [3.35, 3.45], "lat": [6.45, 6.55]}
+    imerg.check_grid(p, SLAB)
+
+
+def test_cloud_url_names_the_granule_and_the_slab():
+    u = imerg.cloud_data_url("imerg-early", name("150000"), SLAB)
+    assert u.startswith("https://opendap.earthdata.nasa.gov/collections/C2723758340-GES_DISC/granules/GPM_3IMERGHHE.07%3A")
+    assert u.endswith(".ascii?precipitation[0:1:0][1833:1:1834][964:1:965],lon[1833:1:1834],lat[964:1:965]")
+
+
+def test_a_day_nasa_has_not_published_is_never_cached(tmp_path):
+    client = FakeClient([])                      # every listing empty
+    with pytest.raises(imerg.NotPublished):
+        imerg.fetch_day(client, "imerg-final", DAY, SLAB, tmp_path, tmp_path / "m.jsonl")
+    assert not list(tmp_path.rglob("*.json")) and not (tmp_path / "m.jsonl").exists()
+

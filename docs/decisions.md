@@ -18,7 +18,7 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 | D-011 | Antecedent rain windows end at T − latency | proposed |
 | D-012 | Label conflicts become unknown and go to review | proposed |
 | D-013 | DEM product and terrain settings | proposed |
-| D-014 | IMERG source, subsetting and cell assignment | proposed; download not yet run (needs Earthdata login) |
+| D-014 | IMERG source, subsetting and cell assignment | proposed; switched to NASA Earthdata Cloud, verified on real data 2026-12-06 |
 | D-015 | Built-environment proxy from dated OpenStreetMap | proposed |
 | D-016 | Heat: forecast inputs, wet-bulb formula and label source | proposed |
 
@@ -112,7 +112,9 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 - **Hold-out:** downloading Final (the label product) for any hold-out day needs the hold-out unlock (§9.1). Early is a feature input and is guarded by the features step.
 - **Limitation:** the archive holds V07 Early/Late **reprocessed** retrospectively, not the V06 files that were live in early 2024. Each Early value still uses only data available about 4 h after observation (the Early algorithm has no backward pass), so the timing rule holds, but the values are not exactly what an operator would have seen. Report this in the thesis.
 - **Final latency:** Final arrives about 3.5 months after the month ends, so hold-out (April–October 2026) labels that need Final can't be finished before about February 2027. Plan the final hold-out run accordingly.
-- **Revisit if:** the real ASCII response differs from the parser's assumption, downloads are too slow (then try GES DISC's subsetting service), or a denser gauge source becomes available.
+- **Update 2026-12-06 (first real download):** the `gpm1` server first returned empty catalog pages, then refused connections (TLS reset) while other GES DISC hosts worked. The code now lists files through NASA's CMR search (public) and takes the pixel subsets from the **Earthdata Cloud OPeNDAP** server (`opendap.earthdata.nasa.gov`, collections C2723758340 Early, C2723754845 Late, C2723754847 Final), with `gpm1` kept as a fallback. Verified on 2024-06-01..06: 288/288 half-hour files, pixel centres as expected, daily totals of 28–44 mm on the two rainy days, consistent across the three pixels. An empty listing is never cached.
+- **Final lags:** on 2026-12-06 IMERG Final V07 ends at **2025-09-30**. Development windows from October to December 2025 therefore have no dry-window negatives until NASA publishes them; they stay unknown, and the next run fetches them.
+- **Revisit if:** downloads are too slow, the cloud service changes its paths, or a denser gauge source becomes available.
 
 ## D-015 Built-environment proxy from dated OpenStreetMap — proposed (2026-11-12)
 - **Context:** §5.2 allows OSM only as a dated snapshot before the hold-out, or with a stated limitation. Overpass `[date:...]` returns OSM as it was on a past day, so a dated snapshot is possible.

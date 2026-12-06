@@ -25,6 +25,7 @@ import math
 import os
 import re
 import threading
+import time
 from collections.abc import Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
@@ -38,6 +39,16 @@ import requests
 from ground.ingest import manifest
 
 BASE = "https://gpm1.gesdisc.eosdis.nasa.gov/opendap/GPM_L3"
+DATA_BASE = "https://gpm1.gesdisc.eosdis.nasa.gov/data/GPM_L3"
+# NASA Earthdata Cloud copy of the same collections (checked 2026-12-06, when gpm1 refused connections):
+# file lists from CMR (public), pixel subsets from the cloud OPeNDAP server (Earthdata login).
+CMR_GRANULES = "https://cmr.earthdata.nasa.gov/search/granules.json"
+CLOUD_OPENDAP = "https://opendap.earthdata.nasa.gov/collections/{cid}/granules/{short}%3A{name}"
+COLLECTIONS: Dict[str, str] = {
+    "imerg-early": "C2723758340-GES_DISC",
+    "imerg-late": "C2723754845-GES_DISC",
+    "imerg-final": "C2723754847-GES_DISC",
+}
 AUTH_HOST = "urs.earthdata.nasa.gov"
 LICENCE = "NASA open data (GES DISC); cite Huffman et al., GPM IMERG V07"
 PROCESSING_VERSION = "imerg-v1"
@@ -57,6 +68,10 @@ _NAME = re.compile(
 
 class EarthdataError(RuntimeError):
     pass
+
+
+class NotPublished(EarthdataError):
+    """No file is listed for the day: not published yet, or every listing failed. Not cached."""
 
 
 # ---------------------------------------------------------------- grid
@@ -104,6 +119,13 @@ def day_dir_url(product: str, day: date) -> str:
     return f"{BASE}/{ds}/{day:%Y}/{day.timetuple().tm_yday:03d}"
 
 
+def data_listing_url(product: str, day: date) -> str:
+    """The plain HTTPS directory listing of the same files (public). Used when the OPeNDAP catalog
+    page comes back empty, as it did on 2026-12-06 while the files themselves still answered."""
+    ds, _ = DATASETS[product]
+    return f"{DATA_BASE}/{ds}/{day:%Y}/{day.timetuple().tm_yday:03d}/"
+
+
 def parse_catalog(html: str, product: str, day: date) -> List[Dict[str, str]]:
     """Files for one product and day, one per half-hour slot. If a slot appears in several
     versions (e.g. V07A and V07B), the latest version wins."""
@@ -122,6 +144,26 @@ def parse_catalog(html: str, product: str, day: date) -> List[Dict[str, str]]:
 def slot_start(day: date, slot: str) -> pd.Timestamp:
     return pd.Timestamp(datetime(day.year, day.month, day.day, int(slot[:2]), int(slot[2:4]), int(slot[4:]),
                                  tzinfo=timezone.utc))
+
+
+def _constraint(slab: Dict[str, int]) -> str:
+    i = f"[{slab['i0']}:1:{slab['i1']}]"
+    j = f"[{slab['j0']}:1:{slab['j1']}]"
+    return f"precipitation[0:1:0]{i}{j},lon{i},lat{j}"
+
+
+def cloud_data_url(product: str, name: str, slab: Dict[str, int]) -> str:
+    ds, _ = DATASETS[product]
+    return CLOUD_OPENDAP.format(cid=COLLECTIONS[product], short=ds, name=name) + ".ascii?" + _constraint(slab)
+
+
+def cmr_listing(client: "Client", product: str, day: date) -> str:
+    """Granule titles for one UTC day from NASA's CMR search (public, no login)."""
+    ds, _ = DATASETS[product]
+    url = (f"{CMR_GRANULES}?collection_concept_id={COLLECTIONS[product]}&page_size=100"
+           f"&temporal={day:%Y-%m-%d}T00:00:00Z,{day:%Y-%m-%d}T23:59:59Z")
+    text = client.get_public(url) or "{}"
+    return " ".join(e.get("title", "") for e in json.loads(text).get("feed", {}).get("entry", []))
 
 
 def data_url(product: str, day: date, name: str, slab: Dict[str, int]) -> str:
@@ -213,8 +255,9 @@ def credentials(dotenv: Optional[Path] = None) -> Optional[Tuple[str, str]]:
 
 
 class Client:
-    def __init__(self, auth: Optional[Tuple[str, str]], timeout: float = 120, retries: int = 4):
-        self.auth, self.timeout, self.retries = auth, timeout, retries
+    def __init__(self, auth: Optional[Tuple[str, str]], timeout: float = 120, retries: int = 5,
+                 backoff: Sequence[float] = (2, 10, 30, 60)):
+        self.auth, self.timeout, self.retries, self.backoff = auth, timeout, retries, tuple(backoff)
         self._local = threading.local()
 
     def _session(self) -> requests.Session:
@@ -226,16 +269,42 @@ class Client:
             self._local.s = s
         return s
 
+    def get_public(self, url: str) -> Optional[str]:
+        """No login sent (CMR and the public listings don't need one)."""
+        last: Optional[Exception] = None
+        for attempt in range(self.retries):
+            if attempt:
+                time.sleep(self.backoff[min(attempt - 1, len(self.backoff) - 1)])
+            try:
+                r = requests.get(url, timeout=self.timeout)
+            except requests.RequestException as e:
+                last = e
+                continue
+            if r.status_code >= 500 or r.status_code == 429:
+                last = requests.HTTPError(f"{r.status_code} for {url}")
+                continue
+            r.raise_for_status()
+            return r.text
+        raise EarthdataError(f"giving up on {url}: {last}")
+
     def get(self, url: str, allow_404: bool = False) -> Optional[str]:
         last: Optional[Exception] = None
         for attempt in range(self.retries):
+            if attempt:
+                time.sleep(self.backoff[min(attempt - 1, len(self.backoff) - 1)])
             try:
                 r = self._session().get(url, timeout=self.timeout)
-            except requests.RequestException as e:          # network blip: retry
+            except requests.RequestException as e:          # network blip: wait, retry
                 last = e
                 continue
             if r.status_code == 404 and allow_404:
                 return None
+            if any("error=access_denied" in h.headers.get("Location", "") for h in r.history):
+                raise EarthdataError(
+                    "Earthdata accepted the login but denied access to GES DISC: approve the "
+                    "'NASA GESDISC DATA ARCHIVE' application at urs.earthdata.nasa.gov "
+                    "(Applications > Authorized Apps > Approve More Applications), then run again"
+                )
             if r.status_code in (401, 403) or urlparse(r.url).hostname == AUTH_HOST:
                 raise EarthdataError(
                     "Earthdata login failed: set EARTHDATA_USERNAME/EARTHDATA_PASSWORD in ground/.env "
@@ -258,7 +327,7 @@ def cache_path(cache_dir: Path, product: str, day: date) -> Path:
 
 def fetch_day(
     client: Client, product: str, day: date, slab: Dict[str, int], cache_dir: Path, manifest_path: Path,
-    workers: int = 8,
+    workers: int = 4, source: str = "cloud",
 ) -> Dict:
     """All half-hour files of one UTC day for the slab. Cached; missing files are recorded as such."""
     path = cache_path(cache_dir, product, day)
@@ -267,12 +336,26 @@ def fetch_day(
         if cached["slab"] == slab:
             return cached
 
-    catalog_url = f"{day_dir_url(product, day)}/contents.html"
-    html = client.get(catalog_url, allow_404=True) or ""
-    files = parse_catalog(html, product, day)
+    # File list: CMR first (public and fast), then the gpm1 OPeNDAP catalog and HTTPS listing.
+    files, catalog_url = [], ""
+    for name, fetch in (("cmr", lambda: cmr_listing(client, product, day)),
+                        ("opendap", lambda: client.get(f"{day_dir_url(product, day)}/contents.html", allow_404=True)),
+                        ("https", lambda: client.get(data_listing_url(product, day), allow_404=True))):
+        try:
+            files = parse_catalog(fetch() or "", product, day)
+        except EarthdataError:
+            files = []
+        if files:
+            catalog_url = name
+            break
+    if not files:
+        # Never cache an empty day: either the server failed or NASA hasn't published it yet
+        # (Final runs months behind); both should be retried later, not remembered as empty.
+        raise NotPublished(f"no {product} files listed for {day}")
 
     def one(f: Dict[str, str]) -> Dict:
-        text = client.get(data_url(product, day, f["name"], slab), allow_404=True)
+        url = cloud_data_url(product, f["name"], slab) if source == "cloud" else data_url(product, day, f["name"], slab)
+        text = client.get(url, allow_404=True)
         if text is None:
             return {**f, "status": "missing", "precipitation": None}
         parsed = parse_ascii(text)
@@ -286,13 +369,16 @@ def fetch_day(
     record = {
         "product": product, "day": day.isoformat(), "slab": slab,
         "retrieved_at": datetime.now(timezone.utc).isoformat(), "files": results,
+        "source": source, "listing": catalog_url,
     }
     body = json.dumps(record, sort_keys=True).encode()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(body)
     manifest.append(manifest_path, manifest.ManifestRecord(
         provider=f"nasa-gesdisc-{product}",
-        query=f"{catalog_url} :: precipitation[0][{slab['i0']}:{slab['i1']}][{slab['j0']}:{slab['j1']}]",
+        query=(f"{CLOUD_OPENDAP.format(cid=COLLECTIONS[product], short=DATASETS[product][0], name='<file>')}"
+               if source == "cloud" else f"{day_dir_url(product, day)}/<file>")
+              + f".ascii?{_constraint(slab)} (day {day}, {len(results)} files listed via {catalog_url})",
         retrieved_at=record["retrieved_at"], licence=LICENCE,
         checksum_sha256=manifest.sha256_bytes(body), processing_version=PROCESSING_VERSION, path=str(path),
     ))

@@ -240,7 +240,7 @@ def rainfall_dir(exp: ExperimentConfig, product: str) -> Path:
 
 
 def step_rainfall(exp: ExperimentConfig, start: date, end: date, product: "str | None" = None,
-                  include_holdout: bool = False, workers: int = 8) -> pd.DataFrame:
+                  include_holdout: bool = False, workers: int = 4) -> pd.DataFrame:
     """Observed IMERG rain for windows issued in [start, end] (D-014).
 
     Fetches from 4 days before start (72 h antecedent window + latency) to the day after end (the
@@ -263,9 +263,16 @@ def step_rainfall(exp: ExperimentConfig, start: date, end: date, product: "str |
 
     out_dir = rainfall_dir(exp, product)
     out_dir.mkdir(parents=True, exist_ok=True)
-    frames = []
+    frames, unpublished = [], []
     for a, b in months(lo, hi):
-        recs = [imerg.fetch_day(client, product, d, slab, cache, man, workers) for d in imerg.days(a, b)]
+        recs = []
+        for d in imerg.days(a, b):
+            try:
+                recs.append(imerg.fetch_day(client, product, d, slab, cache, man, workers))
+            except imerg.NotPublished:
+                unpublished.append(d)          # e.g. Final runs months behind; retried next time
+        if not recs:
+            continue
         parts = [imerg.day_to_rows(r) for r in recs]
         px = pd.concat([p for p in parts if len(p)] or parts[:1], ignore_index=True)
         rows = imerg.to_cells(px, pixels)
@@ -273,11 +280,15 @@ def step_rainfall(exp: ExperimentConfig, start: date, end: date, product: "str |
         listed = sum(len(r["files"]) for r in recs)
         missing = sum(f["status"] != "ok" for r in recs for f in r["files"])
         expected = 48 * len(recs)
-        rain = px.groupby(px.obs_start.dt.floor("D")).rain_mm.mean()
+        # daily total per pixel, then the mean over pixels
+        rain = px.groupby([px.obs_start.dt.floor("D"), "imerg_pixel"]).rain_mm.sum().groupby(level=0).mean()
         print(f"  {a}..{b}: {listed}/{expected} files listed, {missing} missing; "
               f"daily rain (pixel mean) median {rain.median():.1f} mm, max {rain.max():.1f} mm")
         frames.append(rows)
-    return pd.concat(frames, ignore_index=True)
+    if unpublished:
+        print(f"  {len(unpublished)} days not listed by NASA yet ({unpublished[0]}..{unpublished[-1]}); "
+              "they stay unobserved and are fetched on a later run")
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
 
 def load_rainfall(exp: ExperimentConfig, product: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
@@ -820,7 +831,7 @@ def main(argv: "List[str] | None" = None) -> None:
     ap.add_argument("--batch", help="review-check: batch folder name under data/review/")
     ap.add_argument("--offline", action="store_true", help="rebuild: use stored inputs only, never download")
     ap.add_argument("--no-checksums", action="store_true", help="audit: skip re-hashing downloaded files")
-    ap.add_argument("--workers", type=int, default=8, help="parallel downloads for the rainfall step")
+    ap.add_argument("--workers", type=int, default=4, help="parallel downloads for the rainfall step")
     args = ap.parse_args(argv)
     exp = load_experiment(CONFIGS / "experiment.yaml")
 
