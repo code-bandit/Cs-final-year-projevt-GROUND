@@ -15,7 +15,7 @@ import math
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterable, List, Tuple
+from typing import Optional, Dict, Iterable, List, Tuple
 
 import h3
 import numpy as np
@@ -44,6 +44,7 @@ class TerrainRasters:
     twi: np.ndarray
     acc_km2: np.ndarray     # contributing area
     transform: "rasterio.Affine"
+    fdir: Optional[np.ndarray] = None   # D8 flow direction, pysheds coding (64 N, 128 NE, 1 E, 2 SE, 4 S, 8 SW, 16 W, 32 NW)
 
 
 def crop(tile_paths: Iterable[Path], bounds: Tuple[float, float, float, float], out: Path) -> Path:
@@ -102,7 +103,7 @@ def compute(dem_path: Path, cfg: TerrainConfig) -> TerrainRasters:
     twi = np.log(sca / np.tan(np.maximum(slope, MIN_SLOPE_RAD)))
 
     return TerrainRasters(elev=elev, hand=hand, slope_deg=np.degrees(slope), twi=twi,
-                          acc_km2=acc_km2, transform=transform)
+                          acc_km2=acc_km2, transform=transform, fdir=np.asarray(fdir, dtype="int64"))
 
 
 def pixel_cells(r: TerrainRasters, resolution: int, cells: Iterable[str]) -> pd.DataFrame:
