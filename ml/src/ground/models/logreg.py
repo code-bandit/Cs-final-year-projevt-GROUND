@@ -95,7 +95,7 @@ def choose_C(X: pd.DataFrame, y: np.ndarray, blocks: pd.Series, grid: Sequence[f
         return {}
     scores: Dict[float, List[float]] = {c: [] for c in grid}
     for tr, te in GroupKFold(n_splits=k).split(X, y, groups=blocks):
-        if y[te].sum() == 0 or y[tr].sum() == 0 or (y[tr] == 0).all():
+        if y[te].sum() == 0 or y[tr].sum() == 0 or y[tr].sum() == len(tr):
             continue
         for c in grid:
             p = make_pipeline(c).fit(X.iloc[tr], y[tr]).predict_proba(X.iloc[te])[:, 1]
@@ -108,7 +108,7 @@ def fit(train: pd.DataFrame, hazard: str = "flood", feature_set: str = "all") ->
         raise ValueError("the model is fitted on the training split only")
     known = train[train.label.notna()]
     y = known.label.astype(int).to_numpy()
-    if y.sum() == 0 or (y == 0).all():
+    if y.sum() == 0 or y.sum() == len(y):
         raise ValueError(f"need both positive and negative known {hazard} labels in train "
                          f"(have {int(y.sum())} positive, {int((y == 0).sum())} negative)")
     feats, dropped = select_features(known, feature_set)

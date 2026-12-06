@@ -46,9 +46,10 @@ def test_weather_set_leaves_out_terrain_and_built():
 def test_training_split_only_and_both_classes_needed():
     with pytest.raises(ValueError, match="training split only"):
         logreg.fit(pd.concat([frame(), frame("development")]), "flood")
-    one = frame().assign(label=pd.array([0] * 600, dtype="Int64"))
-    with pytest.raises(ValueError, match="need both"):
-        logreg.fit(one, "flood")
+    for only in (0, 1):
+        one = frame().assign(label=pd.array([only] * 600, dtype="Int64"))
+        with pytest.raises(ValueError, match="need both"):
+            logreg.fit(one, "flood")
 
 
 def test_unknown_labels_never_enter_the_fit():
