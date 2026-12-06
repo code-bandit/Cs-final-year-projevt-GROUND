@@ -16,7 +16,7 @@ target:                                                              # D-002
 
 forecast:                                                            # D-004
   source: open-meteo-previous-runs
-  variables: [precipitation]
+  variables: [precipitation, temperature_2m, relative_humidity_2m]   # heat added in D-016
   # Named models, never best_match (its underlying model changes over time). All three are archived
   # from early 2024; ecmwf_ifs (9 km) only from 2025-10-01, so it can't be used for training.
   models: [ecmwf_ifs025, gfs_seamless, icon_seamless]
@@ -24,6 +24,11 @@ forecast:                                                            # D-004
   publication_delay_hours: 9    # docs give no delay; 9 h is conservative for ECMWF open data
   allow_stitched_in_primary: false
   live_uses_training_rule: true
+
+heat:                                                                # D-016
+  wetbulb_formula: stull2011      # Stull (2011); RH clipped to 99% (humid Lagos nights report 100%)
+  label_source: era5_land         # observed heat for labels only (Open-Meteo archive); never a feature
+  danger_wetbulb_c: null          # heat-impact level, to agree with local experts below 35 °C (Ch. 3.2); labels abstain until set
 
 rainfall_obs:
   feature_product: imerg-early  # never imerg-final for features (§5.2)

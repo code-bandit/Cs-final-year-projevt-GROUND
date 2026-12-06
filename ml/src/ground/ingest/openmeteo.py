@@ -63,7 +63,8 @@ def build_params(
 
 
 def fetch(
-    params: Dict[str, str], cache_dir: Path, manifest_path: Path, processing_version: str
+    params: Dict[str, str], cache_dir: Path, manifest_path: Path, processing_version: str,
+    url: str = BASE_URL, provider: str = SOURCE_NAME,
 ) -> "tuple[Any, pd.Timestamp]":
     """GET with a file cache keyed by the query, so re-runs are idempotent and don't re-download.
     Returns the payload and when it was retrieved (the cache file's write time)."""
@@ -73,7 +74,7 @@ def fetch(
         retrieved = pd.Timestamp(path.stat().st_mtime, unit="s", tz="UTC")
         return json.loads(path.read_text(encoding="utf8")), retrieved
 
-    resp = _get_with_backoff(params)
+    resp = _get_with_backoff(params, url)
     body = resp.content
     payload = json.loads(body)
     if isinstance(payload, dict) and payload.get("error"):
@@ -83,7 +84,7 @@ def fetch(
     manifest.append(
         manifest_path,
         manifest.ManifestRecord(
-            provider=SOURCE_NAME,
+            provider=provider,
             query=resp.url,
             retrieved_at=datetime.now(timezone.utc).isoformat(),
             licence=LICENCE,
@@ -95,11 +96,12 @@ def fetch(
     return payload, pd.Timestamp(datetime.now(timezone.utc))
 
 
-def _get_with_backoff(params: Dict[str, str], waits=(60, 120, 300, 600)) -> requests.Response:
+def _get_with_backoff(params: Dict[str, str], url: str = BASE_URL,
+                      waits=(60, 120, 300, 600)) -> requests.Response:
     """Open-Meteo counts every location as a call, so a 55-cell monthly request is heavy; on 429
     wait and retry rather than fail halfway through a pull."""
     for wait in (*waits, None):
-        resp = requests.get(BASE_URL, params=params, timeout=120)
+        resp = requests.get(url, params=params, timeout=120)
         if resp.status_code != 429 or wait is None:
             resp.raise_for_status()
             return resp
@@ -173,6 +175,9 @@ def select_for_window(rows: pd.DataFrame, issue_time: pd.Timestamp, window_hours
         & (rows.available_at <= issue_time)
         & rows.value.notna()
     ]
+    # Categorical keys (from load_weather) become plain strings: a groupby on categoricals would
+    # otherwise build every combination of categories.
+    w = w.astype({c: "object" for c in ("cell_id", "model", "variable") if isinstance(w[c].dtype, pd.CategoricalDtype)})
     w = w.sort_values("lead_offset_days")
     chosen = w.groupby(["cell_id", "model", "variable", "valid_time"], as_index=False).first()
     chosen["issue_time"] = issue_time

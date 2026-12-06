@@ -97,6 +97,15 @@ def parse_experiment(raw: Dict[str, Any]) -> ExperimentConfig:
     block_res = int(grid.get("cv_block_resolution", res - 2))
     if not 0 <= block_res < res:
         raise ConfigError("cv_block_resolution must be coarser (smaller) than the grid resolution")
+    if any(str(m).startswith("era5") for m in f["models"]):
+        raise ConfigError("reanalysis (ERA5) is revised data and can't be a forecast input (§2.1)")
+    heat = raw.get("heat")
+    if heat is not None:
+        if not str(heat.get("label_source", "")).startswith("era5"):
+            raise ConfigError("heat.label_source must be an ERA5 reanalysis product (labels only)")
+        missing = {"temperature_2m", "relative_humidity_2m"} - set(f["variables"])
+        if missing:
+            raise ConfigError(f"heat needs forecast variables {sorted(missing)}")
     if "best_match" in f["models"]:
         raise ConfigError("use named forecast models; best_match changes its underlying model over time")
     return ExperimentConfig(

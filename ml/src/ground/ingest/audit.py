@@ -93,19 +93,23 @@ def forecast_audit(rows: pd.DataFrame) -> Dict[str, pd.DataFrame]:
     if dup.any():
         conflicts = int((rows[dup].groupby(FC_KEY, observed=True).value.nunique(dropna=False) > 1).sum())
     u = rows.drop_duplicates(FC_KEY)
-    g = u.groupby(["model", "lead_offset_days"], observed=True)
+    keys = ["variable", "model", "lead_offset_days"]
+    g = u.groupby(keys, observed=True)
     per_model = pd.DataFrame({
         "rows": g.size(),
         "null_share": g.value.apply(lambda s: s.isna().mean()),
         "valid_from": g.valid_time.min(),
         "valid_to": g.valid_time.max(),
-        "first_non_null": u[u.value.notna()].groupby(["model", "lead_offset_days"], observed=True).valid_time.min(),
+        "first_non_null": u[u.value.notna()].groupby(keys, observed=True).valid_time.min(),
     }).reset_index()
-    # Monthly null share for day-1 values (the lead most windows use).
+    # Monthly null share for day-1 values (the lead most windows use), one column per variable and model.
     d1 = u[u.lead_offset_days == 1]
-    monthly = (d1.assign(month=d1.valid_time.dt.strftime("%Y-%m"))
-                 .groupby(["month", "model"], observed=True).value.apply(lambda s: s.isna().mean())
-                 .unstack("model"))
+    short = {"precipitation": "rain", "temperature_2m": "temp", "relative_humidity_2m": "rh"}
+    monthly = (d1.assign(month=d1.valid_time.dt.strftime("%Y-%m"),
+                         col=d1.variable.astype(str).map(lambda v: short.get(v, v)) + " "
+                         + d1.model.astype(str).str.split("_").str[0])
+                 .groupby(["month", "col"], observed=True).value.apply(lambda s: s.isna().mean())
+                 .unstack("col"))
     summary = pd.DataFrame([{
         "rows_stored": len(rows), "duplicate_rows": int(rows.duplicated(FC_KEY).sum()),
         "conflicting_keys": conflicts, "unique_rows": len(u),
@@ -127,13 +131,18 @@ def features_audit(df: pd.DataFrame, exp: ExperimentConfig) -> Dict[str, object]
         first_issue=("issue_time", "min"), last_issue=("issue_time", "max"),
     )
     month = df.issue_time.dt.strftime("%Y-%m")
-    by_month = df.assign(month=month, complete=complete).groupby("month").agg(
+    aggs = dict(
         issue_days=("issue_time", "nunique"), complete_share=("complete", "mean"),
         rain_median=("wx_fc_rain_window_sum", "median"),
         rain_p90=("wx_fc_rain_window_sum", lambda s: s.quantile(0.9)),
         rain_max=("wx_fc_rain_window_sum", "max"),
         wet_windows=("wx_fc_rain_window_sum", lambda s: (s >= exp.dry_window_mm).mean()),
     )
+    if "wx_fc_twb_max_window" in df:
+        aggs.update(tmax_median=("wx_fc_tmax_window", "median"),
+                    twb_max_median=("wx_fc_twb_max_window", "median"),
+                    twb_max_max=("wx_fc_twb_max_window", "max"))
+    by_month = df.assign(month=month, complete=complete).groupby("month").agg(**aggs)
     incomplete_days = df[~complete].issue_time.dt.strftime("%Y-%m-%d").unique().tolist()
     per_day = df.groupby("issue_time").wx_fc_rain_window_sum.agg(["min", "max"])
     return {
@@ -144,6 +153,7 @@ def features_audit(df: pd.DataFrame, exp: ExperimentConfig) -> Dict[str, object]
             "rows_without_available_at": int(df.max_available_at.isna().sum()),
             "rows_available_after_issue": int(late.sum()),
             "complete_share": complete.mean(),
+            "complete_heat_share": (df.miss_heat_hours == 0).mean() if "miss_heat_hours" in df else np.nan,
             "windows_missing_a_model": int((df.get("n_fc_models", pd.Series(dtype=int))
                                             .between(1, len(exp.forecast_models) - 1)).sum()),
             "median_spread_across_cells_mm": (per_day["max"] - per_day["min"]).median(),
@@ -187,6 +197,23 @@ def rainfall_audit(frames: Dict[str, Optional[pd.DataFrame]]) -> pd.DataFrame:
                     "half_hours_observed_share": len(px) / expected if expected else np.nan,
                     "duplicate_rows": int(r.duplicated(["cell_id", "obs_start"]).sum())})
     return pd.DataFrame(out)
+
+
+def heatobs_audit(obs: Optional[pd.DataFrame]) -> pd.DataFrame:
+    """Observed heat (ERA5-Land) used only for heat labels."""
+    if obs is None or obs.empty:
+        return pd.DataFrame([{"source": "era5 (labels only)", "status": "not downloaded"}])
+    o = obs.drop_duplicates(["cell_id", "valid_time"])
+    span_h = (o.valid_time.max() - o.valid_time.min()) / pd.Timedelta(hours=1) + 1
+    tw = o.wetbulb
+    return pd.DataFrame([{
+        "source": f"{o['product'].iloc[0]} (labels only)", "status": "present",
+        "from": o.valid_time.min(), "to": o.valid_time.max(), "cells": o.cell_id.nunique(),
+        "distinct_series": o.groupby("cell_id").temperature_2m.apply(tuple).nunique(),
+        "hours_observed_share": tw.notna().sum() / (span_h * o.cell_id.nunique()),
+        "wetbulb_median": tw.median(), "wetbulb_p99": tw.quantile(0.99), "wetbulb_max": tw.max(),
+        "duplicate_rows": int(obs.duplicated(["cell_id", "valid_time"]).sum()),
+    }])
 
 
 def evidence_audit(ev: Optional[pd.DataFrame], exp: ExperimentConfig) -> pd.DataFrame:
@@ -255,6 +282,9 @@ def flags_for(a: Audit) -> List[str]:
     if isinstance(r, pd.DataFrame):
         for _, row in r[r.status != "present"].iterrows():
             f.append(f"observed rainfall {row['product']} not downloaded (D-014)")
+    h = s.get("heatobs")
+    if isinstance(h, pd.DataFrame) and (h.status != "present").any():
+        f.append("observed heat (ERA5-Land) for heat labels not downloaded (D-016)")
     ev = s.get("evidence")
     if isinstance(ev, pd.DataFrame) and ev["items"].sum() == 0:
         f.append("no flood evidence collected: Milestone 0 needs at least one usable source (stop rule, §16)")
@@ -344,7 +374,8 @@ def render(a: Audit, exp: ExperimentConfig) -> str:
 
     out += ["## 5. Static features (terrain, built environment)", "", md_table(s.get("terrain")),
             "## 6. Observed rainfall (IMERG)", "", md_table(s.get("rainfall"), ["half_hours_observed_share"]),
-            "## 7. Flood evidence and label readiness", "",
+            "## 7. Observed heat (ERA5-Land, labels only)", "", md_table(s.get("heatobs"), ["hours_observed_share"]),
+            "## 8. Flood evidence and label readiness", "",
             "Evidence items by the period their event started in (counts only; labels come from the protocol):", "",
             md_table(s.get("evidence")),
             "Labels possible today (every other cell-window is **unknown**, never negative):", "",
@@ -371,15 +402,21 @@ def build(data: Path, exp: ExperimentConfig, feature_file: Optional[Path] = None
 
     fc_files = sorted((data / "interim" / "openmeteo" / exp.grid_version).glob("*.parquet"))
     if fc_files:
-        rows = pd.concat([pd.read_parquet(f) for f in fc_files], ignore_index=True)
+        import pyarrow.parquet as pq
+
+        cols = ["cell_id", "model", "variable", "valid_time", "lead_offset_days", "value"]
+        rows = pd.concat([pq.read_table(f, columns=cols, read_dictionary=["cell_id", "model", "variable"]).to_pandas()
+                          for f in fc_files], ignore_index=True)
         for c in ("cell_id", "model", "variable"):
             rows[c] = rows[c].astype("category")
         a.sections["forecast"] = forecast_audit(rows)
         del rows
 
     if feature_file is None:
-        cands = sorted((data / "processed").glob("features_*.parquet"), key=lambda p: p.stat().st_size)
-        feature_file = cands[-1] if cands else None      # the widest date range
+        # The newest feature version, and within it the widest date range (largest file).
+        cands = sorted((data / "processed").glob("features_*.parquet"),
+                       key=lambda p: (p.stem.split("_")[1], p.stat().st_size))
+        feature_file = cands[-1] if cands else None
     feats = pd.read_parquet(feature_file) if feature_file else None
     if feats is not None:
         a.sections["features"] = features_audit(feats, exp)
@@ -395,6 +432,10 @@ def build(data: Path, exp: ExperimentConfig, feature_file: Optional[Path] = None
         files = sorted((data / "interim" / "imerg" / exp.grid_version / product).glob("*.parquet"))
         rain[product] = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True) if files else None
     a.sections["rainfall"] = rainfall_audit(rain)
+
+    hfiles = sorted((data / "interim" / "heatobs" / exp.grid_version).glob("*.parquet"))
+    a.sections["heatobs"] = heatobs_audit(pd.concat([pd.read_parquet(f) for f in hfiles], ignore_index=True)
+                                          if hfiles else None)
 
     ev_path = data / "interim" / "evidence.parquet"
     ev = pd.read_parquet(ev_path) if ev_path.exists() else None

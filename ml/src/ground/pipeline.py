@@ -5,6 +5,11 @@
   python -m ground.pipeline features --start 2024-06-01 --end 2024-06-30
   python -m ground.pipeline terrain  [--dem cop30]
   python -m ground.pipeline rainfall --start 2024-06-01 --end 2024-06-30 [--product imerg-final]
+  python -m ground.pipeline heatobs  --start 2024-06-01 --end 2024-06-30   observed heat (ERA5), labels only
+  python -m ground.pipeline table    --start 2024-01-01 --end 2025-12-31   model-ready table + configs/feature_spec.json
+  python -m ground.pipeline labels   --start 2024-01-01 --end 2025-12-31   protocol v1 flood labels + counts
+  python -m ground.pipeline review-sample --start ... --end ... --n 300 --reviewers OC AD
+  python -m ground.pipeline review-check --batch <folder under data/review>
   python -m ground.pipeline built    [--date 2024-01-01]  OSM built environment (default: config snapshot)
   python -m ground.pipeline audit    [--no-checksums]     -> reports/data_audit.md
   python -m ground.pipeline rebuild  [--offline]          every step above, train + development only
@@ -15,7 +20,7 @@ from __future__ import annotations
 
 import argparse
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import List, Tuple
 
@@ -24,6 +29,7 @@ import pandas as pd
 from ground.config import ExperimentConfig, load_experiment, load_study_area
 from ground.evaluation import checks, splits
 from ground.features import terrain
+from ground.features.heat import heat_window_features
 from ground.features.weather import window_features
 from ground.ingest import dem, imerg, openmeteo
 from ground.spatial import grid
@@ -33,7 +39,8 @@ ROOT = Path(__file__).resolve().parents[2]          # ml/
 CONFIGS = ROOT.parent / "configs"
 DATA = ROOT / "data"
 CELLS = DATA / "processed" / "cells.parquet"
-FEATURE_VERSION = "wx-v1"
+FEATURE_VERSION = "wx-v2"        # v2 adds forecast heat (D-016)
+ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 PROCESSING_VERSION = "openmeteo-v1"
 
 
@@ -77,24 +84,80 @@ def step_weather(exp: ExperimentConfig, start: date, end: date, pause_seconds: f
     cache = DATA / "raw" / "openmeteo"
     downloaded = False
     for a, b in months(lo, hi):
-        params = openmeteo.build_params(
-            cells.centroid_lat, cells.centroid_lon, a, b,
-            exp.forecast_variables, exp.forecast_models, exp.max_lead_offset_days,
-        )
-        if not openmeteo.is_cached(params, cache):
-            if offline:
-                raise SystemExit(f"offline: forecasts for {a}..{b} are not cached")
-            if downloaded:
-                time.sleep(pause_seconds)     # stay under Open-Meteo's per-minute limit
-            downloaded = True
-        payload, retrieved = openmeteo.fetch(params, cache, DATA / "raw" / "manifest.jsonl", PROCESSING_VERSION)
-        rows = openmeteo.parse_response(
-            payload, list(cells.cell_id), exp.forecast_variables, exp.forecast_models,
-            exp.max_lead_offset_days, exp.publication_delay_hours, retrieved,
-        )
+        parts = []
+        # One request per variable: each is cached on its own, so adding a variable never
+        # re-downloads the ones already stored.
+        for var in exp.forecast_variables:
+            params = openmeteo.build_params(
+                cells.centroid_lat, cells.centroid_lon, a, b,
+                [var], exp.forecast_models, exp.max_lead_offset_days,
+            )
+            if not openmeteo.is_cached(params, cache):
+                if offline:
+                    raise SystemExit(f"offline: {var} forecasts for {a}..{b} are not cached")
+                if downloaded:
+                    time.sleep(pause_seconds)     # stay under Open-Meteo's per-minute limit
+                downloaded = True
+            payload, retrieved = openmeteo.fetch(params, cache, DATA / "raw" / "manifest.jsonl", PROCESSING_VERSION)
+            parts.append(openmeteo.parse_response(
+                payload, list(cells.cell_id), [var], exp.forecast_models,
+                exp.max_lead_offset_days, exp.publication_delay_hours, retrieved,
+            ))
+        rows = pd.concat(parts, ignore_index=True)
         path = out_dir / f"{a:%Y%m%d}_{b:%Y%m%d}.parquet"
         rows.to_parquet(path, index=False)
-        print(f"weather: {a}..{b}: {len(rows):,} values, {rows.value.isna().mean():.1%} null -> {path.name}")
+        nulls = rows.groupby("variable").value.apply(lambda v: f"{v.isna().mean():.0%}").to_dict()
+        print(f"weather: {a}..{b}: {len(rows):,} values, null by variable {nulls} -> {path.name}", flush=True)
+
+
+def heatobs_dir(exp: ExperimentConfig) -> Path:
+    return DATA / "interim" / "heatobs" / exp.grid_version
+
+
+def step_heatobs(exp: ExperimentConfig, start: date, end: date, offline: bool = False,
+                 pause_seconds: float = 65) -> pd.DataFrame:
+    """Observed heat (ERA5 reanalysis via the Open-Meteo archive) for heat labels only (D-016).
+    Reanalysis is revised data the system could not have had at issue time: never a feature."""
+    from ground.features.heat import stull_wetbulb
+
+    hcfg = exp.raw["heat"]
+    model = str(hcfg["label_source"])
+    cells = pd.read_parquet(CELLS)
+    lo, hi = start - timedelta(days=1), end + timedelta(days=1)
+    if hi >= exp.splits.holdout[0]:
+        splits.require_holdout_unlocked(exp.splits, False)
+    cache, out_dir = DATA / "raw" / "openmeteo", heatobs_dir(exp)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    frames, downloaded = [], False
+    for a, b in months(lo, hi):
+        params = {
+            "latitude": ",".join(f"{x:.5f}" for x in cells.centroid_lat),
+            "longitude": ",".join(f"{x:.5f}" for x in cells.centroid_lon),
+            "hourly": "temperature_2m,relative_humidity_2m", "models": model,
+            "start_date": a.isoformat(), "end_date": b.isoformat(), "timezone": "GMT",
+        }
+        if not openmeteo.is_cached(params, cache):
+            if offline:
+                raise SystemExit(f"offline: observed heat for {a}..{b} is not cached")
+            if downloaded:
+                time.sleep(pause_seconds)
+            downloaded = True
+        payload, retrieved = openmeteo.fetch(params, cache, DATA / "raw" / "manifest.jsonl", "heatobs-v1",
+                                             url=ARCHIVE_URL, provider=f"open-meteo-archive-{model}")
+        locs = payload if isinstance(payload, list) else [payload]
+        rows = pd.concat([pd.DataFrame({
+            "cell_id": cid,
+            "valid_time": pd.to_datetime(loc["hourly"]["time"]).tz_localize("UTC"),
+            "temperature_2m": pd.to_numeric(pd.Series(loc["hourly"]["temperature_2m"]), errors="coerce").to_numpy(),
+            "relative_humidity_2m": pd.to_numeric(pd.Series(loc["hourly"]["relative_humidity_2m"]), errors="coerce").to_numpy(),
+        }) for cid, loc in zip(cells.cell_id, locs)], ignore_index=True)
+        rows["wetbulb"] = stull_wetbulb(rows.temperature_2m, rows.relative_humidity_2m)
+        rows["product"], rows["retrieved_at"] = model, retrieved
+        rows.to_parquet(out_dir / f"{a:%Y%m%d}_{b:%Y%m%d}.parquet", index=False)
+        print(f"heatobs ({model}): {a}..{b}: {len(rows):,} hours, {rows.wetbulb.isna().mean():.1%} missing, "
+              f"wet-bulb max {rows.wetbulb.max():.1f} °C", flush=True)
+        frames.append(rows)
+    return pd.concat(frames, ignore_index=True)
 
 
 def step_terrain(exp: ExperimentConfig, product: "str | None" = None, offline: bool = False) -> pd.DataFrame:
@@ -298,9 +361,17 @@ def step_rebuild(exp: ExperimentConfig, offline: bool = False, verify_checksums:
         step_rainfall(exp, start, end, product)
         done.append(f"rainfall-{product}")
 
+    stage(f"heatobs {start}..{end}")
+    step_heatobs(exp, start, end, offline=offline)
+    done.append("heatobs")
+
     stage(f"features {start}..{end}")
     step_features(exp, start, end)
     done.append("features")
+
+    stage("model-ready table")
+    step_table(exp, start, end)
+    done.append("table")
 
     stage("evidence")
     sheets = sorted((DATA / "raw" / "evidence").glob("*.csv"))
@@ -322,10 +393,19 @@ def load_weather(exp: ExperimentConfig, start: pd.Timestamp, end: pd.Timestamp) 
     files = sorted(weather_dir(exp).glob("*.parquet"))
     if not files:
         raise SystemExit("no weather rows; run the weather step first")
-    rows = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
+    import pyarrow.parquet as pq
+
+    # Text columns are dictionary-encoded (categoricals): ~26 M rows with heat would not fit as Python strings.
+    cols = ["cell_id", "model", "variable", "valid_time", "lead_offset_days", "value", "available_at"]
+    rows = pd.concat([pq.read_table(f, columns=cols, read_dictionary=["cell_id", "model", "variable"]).to_pandas()
+                      for f in files], ignore_index=True)
+    for c in ("cell_id", "model", "variable"):
+        rows[c] = rows[c].astype("category")
     rows = rows[(rows.valid_time >= start) & (rows.valid_time < end)]
-    # Overlapping downloads of the same value are identical; keep one.
-    return rows.drop_duplicates(["cell_id", "model", "variable", "valid_time", "lead_offset_days"])
+    # Overlapping downloads of the same value are identical; keep one. Sorted by time so each
+    # window can be cut out with a binary search instead of a scan.
+    rows = rows.drop_duplicates(["cell_id", "model", "variable", "valid_time", "lead_offset_days"])
+    return rows.sort_values("valid_time", kind="stable").reset_index(drop=True)
 
 
 def step_features(exp: ExperimentConfig, start: date, end: date, include_holdout: bool = False) -> pd.DataFrame:
@@ -334,9 +414,17 @@ def step_features(exp: ExperimentConfig, start: date, end: date, include_holdout
     rows = load_weather(exp, issues[0], issues[-1] + pd.Timedelta(hours=exp.window_hours))
 
     snaps = []
+    times = rows.valid_time.dt.tz_convert(None).to_numpy()      # naive UTC, sorted
     for t in issues:
-        sel = openmeteo.select_for_window(rows, t, exp.window_hours)
+        naive = t.tz_convert(None)
+        lo = times.searchsorted(naive.to_datetime64(), side="left")
+        hi = times.searchsorted((naive + pd.Timedelta(hours=exp.window_hours)).to_datetime64(), side="left")
+        sel = openmeteo.select_for_window(rows.iloc[lo:hi], t, exp.window_hours)
         f = window_features(sel, cells.cell_id, exp.window_hours, exp.forecast_models)
+        f = f.merge(heat_window_features(sel, cells.cell_id, exp.window_hours, exp.forecast_models), on="cell_id")
+        # The timing check covers every dynamic input, rain and heat alike.
+        f["max_available_at"] = f[["max_available_at", "heat_max_available_at"]].max(axis=1)
+        f = f.drop(columns="heat_max_available_at")
         f["issue_time"] = t
         snaps.append(f)
     df = pd.concat(snaps, ignore_index=True)
@@ -360,6 +448,173 @@ def step_features(exp: ExperimentConfig, start: date, end: date, include_holdout
     return df
 
 
+def step_table(exp: ExperimentConfig, start: date, end: date) -> pd.DataFrame:
+    """Model-ready table (§7): forecast features + antecedent rain + terrain + built environment,
+    one row per cell-window, columns in feature_spec order. Writes configs/feature_spec.json too."""
+    from ground.features import table
+    from ground.ingest import rainfall_obs
+
+    fpath = DATA / "processed" / f"features_{FEATURE_VERSION}_{start:%Y%m%d}_{end:%Y%m%d}.parquet"
+    if not fpath.exists():
+        raise SystemExit(f"no {fpath.name}; run the features step for {start}..{end} first")
+    feats = pd.read_parquet(fpath)
+    cells = pd.read_parquet(CELLS)
+    dem_product = exp.raw["terrain"]["dem_product"]
+    snapshot = date.fromisoformat(str(exp.raw["built"]["snapshot_date"]))
+    if snapshot >= exp.splits.holdout[0]:
+        raise SystemExit(f"OSM snapshot {snapshot} is not before the hold-out (§5.2)")
+    terrain = pd.read_parquet(DATA / "processed" / f"terrain_{dem_product}_{exp.grid_version}.parquet")
+    built = pd.read_parquet(DATA / "processed" / f"built_{snapshot:%Y%m%d}_{exp.grid_version}.parquet")
+
+    product = exp.feature_rain_product
+    ante, ante_product = None, None
+    if sorted(rainfall_dir(exp, product).glob("*.parquet")):
+        issues = sorted(feats.issue_time.unique())
+        obs = load_rainfall(exp, product, pd.Timestamp(issues[0]) - pd.Timedelta(days=4), pd.Timestamp(issues[-1]))
+        parts = []
+        for t in issues:
+            a = rainfall_obs.antecedent_features(obs, pd.Timestamp(t), product, exp.antecedent_hours)
+            a["issue_time"] = t
+            parts.append(a)
+        ante, ante_product = pd.concat(parts, ignore_index=True), product
+    else:
+        print(f"table: no {product} rows yet, so ante_rain_* are NaN and miss_ante_hours = 72 (D-014)")
+
+    df = table.build(feats, cells, terrain, built, ante, ante_product)
+    timed = df[df.max_available_at.notna()]
+    problems = checks.available_at(timed) + checks.split_separation(df[df.split.notna()], exp.splits)
+    if problems:
+        raise checks.LeakageError("; ".join(problems))
+
+    out = DATA / "processed" / f"model_table_{FEATURE_VERSION}_{start:%Y%m%d}_{end:%Y%m%d}.parquet"
+    df.to_parquet(out, index=False)
+    table.write_spec(CONFIGS / "feature_spec.json", FEATURE_VERSION)
+    print(f"table: {len(df):,} cell-windows x {len(table.FEATURES)} features -> {out}")
+    print(f"  splits: {df.split.value_counts(dropna=False).to_dict()}; spec -> configs/feature_spec.json")
+    sm = table.summary(df)
+    print(sm[sm.missing > 0][["feature", "missing"]].to_string(index=False))
+    return df
+
+
+def protocol_config(exp: ExperimentConfig):
+    from ground.labels.protocol import ProtocolConfig
+
+    return ProtocolConfig(version=exp.protocol_version, qualifying_severity=exp.qualifying_severity,
+                          dry_window_mm=exp.dry_window_mm, sar_could_flood_mm=exp.sar_could_flood_mm)
+
+
+def labels_path(exp: ExperimentConfig, start: date, end: date) -> Path:
+    return DATA / "processed" / f"labels_flood_{exp.protocol_version}_{start:%Y%m%d}_{end:%Y%m%d}.parquet"
+
+
+def step_labels(exp: ExperimentConfig, start: date, end: date) -> pd.DataFrame:
+    """Protocol v1 flood labels for every cell-window (§6). Without evidence there are no
+    positives; without IMERG Final there are no dry-window negatives; the rest stays unknown."""
+    from ground.ingest import rainfall_obs
+    from ground.labels import review
+
+    fpath = DATA / "processed" / f"features_{FEATURE_VERSION}_{start:%Y%m%d}_{end:%Y%m%d}.parquet"
+    if not fpath.exists():
+        raise SystemExit(f"no {fpath.name}; run the features step first")
+    windows = pd.read_parquet(fpath, columns=["cell_id", "window_start", "window_end", "split"])
+    windows = windows[windows.split != "holdout"]        # hold-out labels wait for the frozen protocol
+    ev_path = DATA / "interim" / "evidence.parquet"
+    ev = pd.read_parquet(ev_path) if ev_path.exists() else None
+    evidence = review.evidence_objects(ev) if ev is not None else []
+
+    final = exp.raw["rainfall_obs"]["label_product"]
+    window_rain = None
+    if sorted(rainfall_dir(exp, final).glob("*.parquet")):
+        ws = sorted(windows.window_start.unique())
+        obs = load_rainfall(exp, final, pd.Timestamp(ws[0]), pd.Timestamp(ws[-1]) + pd.Timedelta(days=1))
+        parts = []
+        for w in ws:
+            w = pd.Timestamp(w)
+            r = rainfall_obs.window_rain_for_labels(obs, w, w + pd.Timedelta(hours=exp.window_hours), final)
+            parts.append(pd.DataFrame({"cell_id": r.index, "window_start": w, "rain_mm": r.to_numpy()}))
+        window_rain = pd.concat(parts, ignore_index=True)
+
+    labels = review.protocol_labels(windows, evidence, protocol_config(exp), window_rain)
+    out = labels_path(exp, start, end)
+    labels.to_parquet(out, index=False)
+    print(f"labels: {len(labels):,} cell-windows, {len(evidence)} evidence items, "
+          f"IMERG Final {'present' if window_rain is not None else 'absent (no dry-window negatives)'} -> {out.name}")
+    counts = review.label_counts(labels, "split", exp.raw["evaluation"].get("rainy_window_mm"))
+    print(counts.to_string(index=False))
+    return labels
+
+
+def review_dir(batch: str) -> Path:
+    return DATA / "review" / batch
+
+
+def step_review_sample(exp: ExperimentConfig, start: date, end: date, n: int, reviewers: List[str],
+                       seed: int = 0) -> Path:
+    """Write one blind sheet per reviewer (§6.5). The protocol labels stay in sample.parquet,
+    which reviewers don't open."""
+    import json
+
+    from ground.labels import review
+
+    if len(reviewers) != 2 or len(set(reviewers)) != 2:
+        raise SystemExit("give two different reviewer codes, e.g. --reviewers OC AD (a third adjudicates later)")
+    labels = pd.read_parquet(labels_path(exp, start, end))
+    cells = pd.read_parquet(CELLS)
+    ev_path = DATA / "interim" / "evidence.parquet"
+    ev = pd.read_parquet(ev_path) if ev_path.exists() else pd.DataFrame(columns=["cell_id"])
+    sample = review.sample_for_review(labels, cells, n, seed)
+    batch = f"{datetime.now(timezone.utc):%Y%m%d}_n{len(sample)}"
+    d = review_dir(batch)
+    d.mkdir(parents=True, exist_ok=True)
+    sample.to_parquet(d / "sample.parquet", index=False)
+    for k, code in enumerate(reviewers):
+        review.reviewer_sheet(sample, ev, seed=seed + 1 + k).to_csv(d / f"{code}.csv", index=False)
+    (d / "batch.json").write_text(json.dumps({"reviewers": reviewers, "seed": seed, "n": len(sample),
+                                              "protocol_version": exp.protocol_version}, indent=2))
+    st = sample.assign(state=sample.label.astype("string").fillna("unknown"))
+    print(f"review batch {batch}: {len(sample)} items, by protocol state {st.state.value_counts().to_dict()}, "
+          f"{sample.cv_block.nunique()} CV blocks, splits {sample.split.value_counts().to_dict()}")
+    print(f"  sheets: {', '.join(str(d / (c + '.csv')) for c in reviewers)}")
+    return d
+
+
+def step_review_check(exp: ExperimentConfig, batch: str) -> None:
+    """Check returned sheets, report agreement, write the adjudication sheet, and when it is
+    filled in, the reviewed set."""
+    import json
+
+    from ground.labels import review
+
+    d = review_dir(batch)
+    meta = json.loads((d / "batch.json").read_text())
+    sample = pd.read_parquet(d / "sample.parquet")
+    revs, problems = [], []
+    for code in meta["reviewers"]:
+        r, p = review.read_reviews(pd.read_csv(d / f"{code}.csv", dtype=str), f"{code}.csv")
+        revs.append(r)
+        problems += p
+    for p in problems:
+        print("FIX:", p)
+    stats, dis = review.agreement(*revs)
+    (d / "agreement.json").write_text(json.dumps(stats, indent=2))
+    print("agreement:", {k: (round(v, 3) if isinstance(v, float) else v) for k, v in stats.items()})
+    adj_path = d / "adjudication.csv"
+    adjudicated = None
+    if adj_path.exists():
+        adj, p = review.read_reviews(pd.read_csv(adj_path, dtype=str), "adjudication.csv")
+        for x in p:
+            print("FIX:", x)
+        adjudicated = adj
+    elif len(dis):
+        dis.to_csv(adj_path, index=False)
+        print(f"  {len(dis)} disagreements -> {adj_path} (for the third reviewer)")
+    rs = review.reviewed_set(sample, *revs, adjudicated)
+    out = DATA / "processed" / f"reviewed_set_{batch}.parquet"
+    rs.to_parquet(out, index=False)
+    print(f"  reviewed set: {len(rs)} items, resolution {rs.resolution.value_counts().to_dict()}, "
+          f"labels {rs.reviewed_label.value_counts(dropna=False).to_dict()} -> {out.name}")
+
+
 def summarise(df: pd.DataFrame, out: Path) -> None:
     complete = df.miss_fc_hours == 0
     print(f"features: {df.cell_id.nunique()} cells x {df.issue_time.nunique()} issue times = {len(df):,} rows -> {out}")
@@ -369,17 +624,26 @@ def summarise(df: pd.DataFrame, out: Path) -> None:
     print(f"  window rain (mean of models), mm: median {q[0.5]}, p90 {q[0.9]}, p99 {q[0.99]}, max {df.wx_fc_rain_window_sum.max():.1f}")
     per_day = df.groupby("issue_time").wx_fc_rain_window_sum.agg(["min", "max"])
     print(f"  within-day spread across cells: median {(per_day['max'] - per_day['min']).median():.2f} mm")
+    if "wx_fc_twb_max_window" in df:
+        tw = df.wx_fc_twb_max_window
+        print(f"  forecast wet-bulb max, °C: median {tw.median():.1f}, p99 {tw.quantile(0.99):.1f}, max {tw.max():.1f}; "
+              f"complete heat windows {(df.miss_heat_hours == 0).mean():.1%}")
 
 
 def main(argv: "List[str] | None" = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("step", choices=["grid", "weather", "features", "terrain", "rainfall", "audit", "rebuild", "built"])
+    ap.add_argument("step", choices=["grid", "weather", "features", "terrain", "rainfall", "audit", "rebuild", "built", "heatobs", "table",
+                                      "labels", "review-sample", "review-check"])
     ap.add_argument("--start", type=date.fromisoformat)
     ap.add_argument("--end", type=date.fromisoformat)
     ap.add_argument("--include-holdout", action="store_true")
     ap.add_argument("--dem", help="DEM product for the terrain step (default: config dem_product)")
     ap.add_argument("--product", help="IMERG product for the rainfall step (default: config feature_product)")
     ap.add_argument("--date", type=date.fromisoformat, help="built: OSM snapshot date (default: config)")
+    ap.add_argument("--n", type=int, default=300, help="review-sample: items to review (§6.5 aims for 300+)")
+    ap.add_argument("--reviewers", nargs="+", help="review-sample: two reviewer codes (initials)")
+    ap.add_argument("--seed", type=int, default=0, help="review-sample: random seed")
+    ap.add_argument("--batch", help="review-check: batch folder name under data/review/")
     ap.add_argument("--offline", action="store_true", help="rebuild: use stored inputs only, never download")
     ap.add_argument("--no-checksums", action="store_true", help="audit: skip re-hashing downloaded files")
     ap.add_argument("--workers", type=int, default=8, help="parallel downloads for the rainfall step")
@@ -395,6 +659,11 @@ def main(argv: "List[str] | None" = None) -> None:
     if args.step == "built":
         step_built(exp, args.date)
         return
+    if args.step == "review-check":
+        if not args.batch:
+            ap.error("--batch is required")
+        step_review_check(exp, args.batch)
+        return
     if args.step == "rebuild":
         step_rebuild(exp, args.offline, not args.no_checksums)
         return
@@ -405,6 +674,14 @@ def main(argv: "List[str] | None" = None) -> None:
         ap.error("--start and --end are required, with end >= start")
     if args.step == "weather":
         step_weather(exp, args.start, args.end)
+    elif args.step == "labels":
+        step_labels(exp, args.start, args.end)
+    elif args.step == "review-sample":
+        step_review_sample(exp, args.start, args.end, args.n, args.reviewers or [], args.seed)
+    elif args.step == "table":
+        step_table(exp, args.start, args.end)
+    elif args.step == "heatobs":
+        step_heatobs(exp, args.start, args.end)
     elif args.step == "rainfall":
         step_rainfall(exp, args.start, args.end, args.product, args.include_holdout, args.workers)
     else:

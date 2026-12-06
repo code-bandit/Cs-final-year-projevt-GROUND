@@ -20,6 +20,7 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 | D-013 | DEM product and terrain settings | proposed |
 | D-014 | IMERG source, subsetting and cell assignment | proposed; download not yet run (needs Earthdata login) |
 | D-015 | Built-environment proxy from dated OpenStreetMap | proposed |
+| D-016 | Heat: forecast inputs, wet-bulb formula and label source | proposed |
 
 ---
 
@@ -127,4 +128,14 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
   4. Road widths are assumptions, not measurements.
 - **Not used:** present-day OSM (would include edits made after the hold-out started). A satellite built-up layer (e.g. GHSL GHS-BUILT-S) would avoid mapping-effort bias and could be a later check.
 - **Revisit if:** the 2024-01-01 sensitivity version changes the RQ3 conclusion, or official land-cover data for Lagos becomes available.
+
+## D-016 Heat: forecast inputs, wet-bulb formula and label source — proposed (2026-12-06)
+- **Context:** the agreed scope (pre-data defence slides, 2026-12-06) covers flood **and** heat. Chapter 3.2 defines a heat physics labelling function on daily maximum wet-bulb temperature, and 3.3 uses forecast wet-bulb temperature as a feature.
+- **Forecast inputs:** `temperature_2m` and `relative_humidity_2m` from the same Open-Meteo Previous Runs archive and the same three models, timed by the same `available_at` rule (D-004). Each variable is its own cached request, so adding heat did not re-download rain. Checked against the live API (2026-12-06): GFS and ICON have both from 2024-01-25; ECMWF has temperature from 2024-02-04 but humidity only later (see the audit for the exact start).
+- **Wet-bulb temperature:** Stull (2011) from T and RH, the formula cited in Chapter 3.1.3. RH is clipped to 99% (humid Lagos nights report 100%; the formula is stated for 5–99%), and T outside −20–50 °C gives NaN. A wet-bulb hour needs both inputs; its `available_at` is the later of the two.
+- **Features (`features/heat.py`, feature version `wx-v2`):** `wx_fc_tmax_window`, `wx_fc_twb_max_window`, `wx_fc_twb_mean_window`, `wx_fc_rh_mean_window`, `wx_fc_twb_model_spread`, `miss_heat_hours`. Means over models, as for rain. The no-hindsight check now covers rain and heat inputs together.
+- **Observed heat for labels:** ERA5-Land reanalysis (0.1°) through the Open-Meteo archive API (`pipeline heatobs`), **labels only**. Reanalysis is revised data the system could not have had at issue time, so the config refuses any `era5*` model as a forecast input. A window's observed maximum is NaN unless all 24 hours are present. ERA5-Land was chosen over ERA5 (0.25°) because it is finer; both returned values for all 55 cells.
+- **Not decided:** the wet-bulb danger level for the heat labelling function (`heat.danger_wetbulb_c`). Chapter 3.2 says it is agreed with local experts and set below 35 °C; until then the heat labelling function abstains.
+- **Limitation:** forecast and reanalysis grids are far coarser than the cells (ERA5-Land gives 2 grid points for the pilot, adjusted by Open-Meteo for each cell's elevation), so heat will be close to uniform across the pilot. Differences between cells must come from the built environment (D-015) and, later, land-surface temperature and embeddings.
+- **Revisit if:** a local weather-station record (e.g. NiMet Lagos) becomes available for labels, or experts set the danger level.
 

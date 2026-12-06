@@ -19,9 +19,12 @@ Milestone 0–1 foundation:
 | Terrain (`features/terrain.py`, `ingest/dem.py`) | HAND, TWI, slope, elevation, water fraction from FABDEM (Copernicus as sensitivity), D-013 |
 | Observed rainfall (`ingest/imerg.py`, `ingest/rainfall_obs.py`) | Latency rules and OPeNDAP download of the 3 pilot pixels (D-014); not run yet: needs an Earthdata login |
 | Window weather features (`features/weather.py`) | Done; a model absent for a whole window now counts as missing (2026-11-11) |
+| Heat (`features/heat.py`, `pipeline heatobs`) | Forecast temperature and humidity, Stull wet-bulb, heat window features; ERA5-Land observed heat for labels only (D-016) |
 | Built environment (`ingest/osm.py`, `features/built.py`) | OSM as of 2026-03-31 (2024-01-01 sensitivity): impervious, building, road and drain features (D-015) |
+| Model-ready table (`features/table.py`) | One row per cell-window: 27 features (rain, heat, antecedent rain, terrain, built environment, missingness) in a fixed order; `configs/feature_spec.json` records unit, source, timing, missing rule and monotonic direction per hazard (§7) |
 | Data audit (`ingest/audit.py`) | `reports/data_audit.md`: sources and checksums, duplicates, missingness, time ranges, evidence and label readiness |
 | Label protocol v1 (`labels/protocol.py`) | Draft rules; team must confirm (D-003) |
+| Label review tools (`labels/review.py`) | Protocol labels for every cell-window, label counts per split, stratified blind review sheets, Cohen's κ, adjudication and the reviewed set (§6.5); guide in `docs/review_guide.md` |
 | Splits and hold-out lock (`evaluation/splits.py`) | Done |
 | No-hindsight checks (`evaluation/checks.py`) | §9.2 checks 1–7 |
 | C# API, React dashboard | Milestone 4, not started |
@@ -61,7 +64,12 @@ python -m ground.pipeline features --start 2024-06-01 --end 2024-06-30
 python -m ground.pipeline terrain              # FABDEM; add --dem cop30 for the sensitivity version
 python -m ground.pipeline rainfall --start 2024-06-01 --end 2024-06-30                        # IMERG Early (features)
 python -m ground.pipeline rainfall --start 2024-06-01 --end 2024-06-30 --product imerg-final  # IMERG Final (labels)
+python -m ground.pipeline heatobs --start 2024-06-01 --end 2024-06-30   # observed heat (ERA5-Land), labels only
 python -m ground.pipeline built                # OSM built environment as of the config snapshot date
+python -m ground.pipeline table --start 2024-01-01 --end 2025-12-31   # model-ready table + configs/feature_spec.json
+python -m ground.pipeline labels --start 2024-01-01 --end 2025-12-31   # protocol labels + counts
+python -m ground.pipeline review-sample --start 2024-01-01 --end 2025-12-31 --n 300 --reviewers OC AD
+python -m ground.pipeline review-check --batch <batch>
 python -m ground.pipeline audit                # rewrites reports/data_audit.md (about a minute)
 ```
 

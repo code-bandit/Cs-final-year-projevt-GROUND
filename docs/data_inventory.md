@@ -4,7 +4,8 @@ One row per source (handbook §5.1). "Verify" means not yet confirmed for the pi
 
 | Source | Purpose | Coverage | Resolution | Timing (`available_at`) | Licence / cost | Access | Decision |
 |---|---|---|---|---|---|---|---|
-| Open-Meteo Previous Runs | Forecast rain over the window | Global; from about Jan 2024 (verify per model) | Model grid, hourly | Rule in D-004 | CC BY 4.0, free non-commercial | HTTP API, no key | now |
+| Open-Meteo Previous Runs | Forecast rain, temperature and humidity over the window (heat: D-016) | Global; from about Jan 2024 (verify per model) | Model grid, hourly | Rule in D-004 | CC BY 4.0, free non-commercial | HTTP API, no key | now |
+| ERA5-Land via Open-Meteo archive | Observed temperature and humidity for heat labels (never a feature) | Global land; pilot = 2 grid points | 0.1°, hourly | Labels only | Copernicus licence (free, attribution) | HTTP API, no key (`pipeline heatobs`) | now |
 | GPM IMERG Early/Late | Antecedent rain features | Global 60°N–60°S; pilot = 3 pixels (D-014) | 0.1°, 30 min | Obs end + ~4 h (Early) / ~14 h (Late) | Open (NASA) | Earthdata login; OPeNDAP subset (`ingest/imerg.py`) | now |
 | GPM IMERG Final | Observed window rain for labels | As above; ~3.5-month delay | 0.1°, 30 min | Labels only | Open (NASA) | Earthdata login; OPeNDAP subset (`ingest/imerg.py`) | now |
 | Copernicus GLO-30 DEM | HAND, TWI, slope, elevation | Global | 30 m | Static | Free with attribution (verify terms) | AWS open data / Copernicus | now |
