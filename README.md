@@ -24,6 +24,7 @@ Milestone 0–1 foundation:
 | Model-ready table (`features/table.py`) | One row per cell-window: 27 features (rain, heat, antecedent rain, terrain, built environment, missingness) in a fixed order; `configs/feature_spec.json` records unit, source, timing, missing rule and monotonic direction per hazard (§7) |
 | Data audit (`ingest/audit.py`) | `reports/data_audit.md`: sources and checksums, duplicates, missingness, time ranges, evidence and label readiness |
 | Label protocol v1 (`labels/protocol.py`) | Draft rules; team must confirm (D-003) |
+| Rule baseline (`models/baseline.py`, `evaluation/metrics.py`) | Stage A (§8): flood = forecast rain ≥ X and low-HAND share ≥ Y; heat = forecast wet-bulb ≥ Z; thresholds fitted on train only, scored on development with counts, POD, FAR, CSI, Brier and PR-AUC vs prevalence, plus the rainy-window stratum (§9.4). Waits for labels |
 | Label review tools (`labels/review.py`) | Protocol labels for every cell-window, label counts per split, stratified blind review sheets, Cohen's κ, adjudication and the reviewed set (§6.5); guide in `docs/review_guide.md` |
 | Splits and hold-out lock (`evaluation/splits.py`) | Done |
 | No-hindsight checks (`evaluation/checks.py`) | §9.2 checks 1–7 |
@@ -70,6 +71,7 @@ python -m ground.pipeline table --start 2024-01-01 --end 2025-12-31   # model-re
 python -m ground.pipeline labels --start 2024-01-01 --end 2025-12-31   # protocol labels + counts
 python -m ground.pipeline review-sample --start 2024-01-01 --end 2025-12-31 --n 300 --reviewers OC AD
 python -m ground.pipeline review-check --batch <batch>
+python -m ground.pipeline baseline --start 2024-01-01 --end 2025-12-31   # rule baseline -> reports/baseline_flood.md
 python -m ground.pipeline audit                # rewrites reports/data_audit.md (about a minute)
 ```
 

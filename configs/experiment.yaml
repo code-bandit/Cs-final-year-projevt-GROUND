@@ -86,6 +86,9 @@ splits:                                                              # D-005
   gap_days: 7
   frozen: false                 # set true only when evaluation_protocol.md is frozen
 
+baseline:                                                            # §8 Stage A
+  objective: f1                   # threshold choice on train; switch to the cost ratio once D-006 is agreed
+
 evaluation:
   split: temporal
   freeze_holdout: true

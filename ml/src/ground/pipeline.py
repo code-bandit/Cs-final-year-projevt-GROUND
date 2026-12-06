@@ -10,6 +10,7 @@
   python -m ground.pipeline labels   --start 2024-01-01 --end 2025-12-31   protocol v1 flood labels + counts
   python -m ground.pipeline review-sample --start ... --end ... --n 300 --reviewers OC AD
   python -m ground.pipeline review-check --batch <folder under data/review>
+  python -m ground.pipeline baseline --start 2024-01-01 --end 2025-12-31 [--hazard heat]   rule baseline
   python -m ground.pipeline built    [--date 2024-01-01]  OSM built environment (default: config snapshot)
   python -m ground.pipeline audit    [--no-checksums]     -> reports/data_audit.md
   python -m ground.pipeline rebuild  [--offline]          every step above, train + development only
@@ -615,6 +616,60 @@ def step_review_check(exp: ExperimentConfig, batch: str) -> None:
           f"labels {rs.reviewed_label.value_counts(dropna=False).to_dict()} -> {out.name}")
 
 
+def step_baseline(exp: ExperimentConfig, start: date, end: date, hazard: str = "flood") -> pd.DataFrame:
+    """Stage A rule baseline (§8): fit thresholds on train, score on development (§9.4).
+    Writes the thresholds to artifacts/ and a short report to reports/."""
+    import json
+
+    from ground.evaluation import metrics
+    from ground.ingest.audit import md_table
+    from ground.models import baseline
+
+    tpath = DATA / "processed" / f"model_table_{FEATURE_VERSION}_{start:%Y%m%d}_{end:%Y%m%d}.parquet"
+    if not tpath.exists():
+        raise SystemExit(f"no {tpath.name}; run the table step first")
+    df = pd.read_parquet(tpath)
+    if hazard == "flood":
+        lpath = labels_path(exp, start, end)
+        if not lpath.exists():
+            raise SystemExit(f"no {lpath.name}; run the labels step first")
+        lab = pd.read_parquet(lpath, columns=["cell_id", "window_start", "label", "observed_rain_mm"])
+        df = df.merge(lab, on=["cell_id", "window_start"], how="left", validate="one_to_one")
+    else:
+        if exp.raw["heat"].get("danger_wetbulb_c") is None:
+            raise SystemExit("heat labels need heat.danger_wetbulb_c, agreed with local experts (D-016)")
+        raise SystemExit("heat labels are not built yet")
+    df = df[df.split.isin(["train", "development"])]
+    for name, part in df.groupby("split"):
+        print(f"baseline ({hazard}) {name}: {metrics.counts(part.label)}")
+    train = df[df.split == "train"]
+    try:
+        model = baseline.fit(train, hazard, exp.raw.get("baseline", {}).get("objective", "f1"))
+    except ValueError as e:
+        raise SystemExit(f"baseline ({hazard}): {e}. Collect evidence first (Milestone 0-2).")
+    problems = checks.fit_cutoff(train[train.label.notna()], exp.splits, f"{hazard} baseline")
+    if problems:
+        raise checks.LeakageError("; ".join(problems))
+
+    dev = df[df.split == "development"]
+    rep = baseline.evaluate(model, dev, exp.raw["evaluation"].get("rainy_window_mm"))
+    art = ROOT.parent / "artifacts" / f"baseline_{hazard}_{FEATURE_VERSION}.json"
+    art.parent.mkdir(parents=True, exist_ok=True)
+    art.write_text(json.dumps({**model.to_dict(), "feature_version": FEATURE_VERSION,
+                               "protocol_version": exp.protocol_version}, indent=2, default=str))
+    out = REPORTS / f"baseline_{hazard}.md"
+    lines = [f"# Rule baseline: {hazard}", "",
+             f"Thresholds chosen on {model.fit_rows} known training windows ({model.fit_positives} positive) "
+             f"by {model.objective}: " + ", ".join(f"`{k}` >= {v:.3g}" for k, v in model.thresholds.items()) + ".",
+             "Scored on the development season. Metrics count agreement with the available labels, "
+             "not real-world detection; unknown labels are excluded and counted.", "",
+             md_table(rep)]
+    out.write_text("\n".join(lines) + "\n", encoding="utf8")
+    print(rep.to_string(index=False))
+    print(f"  thresholds -> {art}; report -> {out}")
+    return rep
+
+
 def summarise(df: pd.DataFrame, out: Path) -> None:
     complete = df.miss_fc_hours == 0
     print(f"features: {df.cell_id.nunique()} cells x {df.issue_time.nunique()} issue times = {len(df):,} rows -> {out}")
@@ -633,13 +688,14 @@ def summarise(df: pd.DataFrame, out: Path) -> None:
 def main(argv: "List[str] | None" = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["grid", "weather", "features", "terrain", "rainfall", "audit", "rebuild", "built", "heatobs", "table",
-                                      "labels", "review-sample", "review-check"])
+                                      "labels", "review-sample", "review-check", "baseline"])
     ap.add_argument("--start", type=date.fromisoformat)
     ap.add_argument("--end", type=date.fromisoformat)
     ap.add_argument("--include-holdout", action="store_true")
     ap.add_argument("--dem", help="DEM product for the terrain step (default: config dem_product)")
     ap.add_argument("--product", help="IMERG product for the rainfall step (default: config feature_product)")
     ap.add_argument("--date", type=date.fromisoformat, help="built: OSM snapshot date (default: config)")
+    ap.add_argument("--hazard", default="flood", choices=["flood", "heat"], help="baseline: which hazard")
     ap.add_argument("--n", type=int, default=300, help="review-sample: items to review (§6.5 aims for 300+)")
     ap.add_argument("--reviewers", nargs="+", help="review-sample: two reviewer codes (initials)")
     ap.add_argument("--seed", type=int, default=0, help="review-sample: random seed")
@@ -674,6 +730,8 @@ def main(argv: "List[str] | None" = None) -> None:
         ap.error("--start and --end are required, with end >= start")
     if args.step == "weather":
         step_weather(exp, args.start, args.end)
+    elif args.step == "baseline":
+        step_baseline(exp, args.start, args.end, args.hazard)
     elif args.step == "labels":
         step_labels(exp, args.start, args.end)
     elif args.step == "review-sample":
