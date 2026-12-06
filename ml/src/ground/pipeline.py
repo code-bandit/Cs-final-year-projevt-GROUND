@@ -11,6 +11,7 @@
   python -m ground.pipeline review-sample --start ... --end ... --n 300 --reviewers OC AD
   python -m ground.pipeline review-check --batch <folder under data/review>
   python -m ground.pipeline baseline --start 2024-01-01 --end 2025-12-31 [--hazard heat]   rule baseline
+  python -m ground.pipeline logreg   --start 2024-01-01 --end 2025-12-31   logistic regression, weather vs all
   python -m ground.pipeline built    [--date 2024-01-01]  OSM built environment (default: config snapshot)
   python -m ground.pipeline audit    [--no-checksums]     -> reports/data_audit.md
   python -m ground.pipeline rebuild  [--offline]          every step above, train + development only
@@ -23,7 +24,7 @@ import argparse
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import List, Tuple
+from typing import List, Sequence, Tuple
 
 import pandas as pd
 
@@ -616,15 +617,8 @@ def step_review_check(exp: ExperimentConfig, batch: str) -> None:
           f"labels {rs.reviewed_label.value_counts(dropna=False).to_dict()} -> {out.name}")
 
 
-def step_baseline(exp: ExperimentConfig, start: date, end: date, hazard: str = "flood") -> pd.DataFrame:
-    """Stage A rule baseline (§8): fit thresholds on train, score on development (§9.4).
-    Writes the thresholds to artifacts/ and a short report to reports/."""
-    import json
-
-    from ground.evaluation import metrics
-    from ground.ingest.audit import md_table
-    from ground.models import baseline
-
+def model_frame(exp: ExperimentConfig, start: date, end: date, hazard: str) -> pd.DataFrame:
+    """Model table + labels for train and development (the hold-out never enters model building)."""
     tpath = DATA / "processed" / f"model_table_{FEATURE_VERSION}_{start:%Y%m%d}_{end:%Y%m%d}.parquet"
     if not tpath.exists():
         raise SystemExit(f"no {tpath.name}; run the table step first")
@@ -639,7 +633,70 @@ def step_baseline(exp: ExperimentConfig, start: date, end: date, hazard: str = "
         if exp.raw["heat"].get("danger_wetbulb_c") is None:
             raise SystemExit("heat labels need heat.danger_wetbulb_c, agreed with local experts (D-016)")
         raise SystemExit("heat labels are not built yet")
-    df = df[df.split.isin(["train", "development"])]
+    return df[df.split.isin(["train", "development"])]
+
+
+def step_logreg(exp: ExperimentConfig, start: date, end: date, hazard: str = "flood",
+                feature_sets: Sequence[str] = ("weather", "all")) -> pd.DataFrame:
+    """Stage B logistic regression (§8), one model per feature set (weather vs all = RQ3)."""
+    import json
+
+    import joblib
+
+    from ground.evaluation import metrics
+    from ground.ingest.audit import md_table
+    from ground.models import logreg
+
+    df = model_frame(exp, start, end, hazard)
+    train, dev = df[df.split == "train"], df[df.split == "development"]
+    print(f"logreg ({hazard}) train {metrics.counts(train.label)}; development {metrics.counts(dev.label)}")
+    problems = checks.fit_cutoff(train[train.label.notna()], exp.splits, f"{hazard} logistic regression")
+    if problems:
+        raise checks.LeakageError("; ".join(problems))
+    rainy = exp.raw["evaluation"].get("rainy_window_mm")
+    reports, art_dir = [], ROOT.parent / "artifacts"
+    art_dir.mkdir(parents=True, exist_ok=True)
+    for fs in feature_sets:
+        try:
+            m = logreg.fit(train, hazard, fs)
+        except ValueError as e:
+            raise SystemExit(f"logreg ({hazard}): {e}. Collect evidence first (Milestone 0-2).")
+        m.threshold = logreg.choose_threshold(m, dev)
+        rep = logreg.evaluate(m, dev, rainy).assign(feature_set=fs)
+        reports.append(rep)
+        stem = f"logreg_{hazard}_{fs}_{FEATURE_VERSION}"
+        joblib.dump(m, art_dir / f"{stem}.joblib")
+        (art_dir / f"{stem}.json").write_text(json.dumps({
+            "hazard": hazard, "feature_set": fs, "features": m.features, "dropped": m.dropped, "C": m.C,
+            "cv_pr_auc": {str(k): v for k, v in m.cv_scores.items()}, "threshold": m.threshold,
+            "feature_version": FEATURE_VERSION, "protocol_version": exp.protocol_version, "notes": m.notes}, indent=2))
+        out = REPORTS / f"logreg_{hazard}_{fs}.md"
+        coefs = m.coefficients()
+        out.write_text("\n".join([
+            f"# Logistic regression: {hazard}, {fs} features", "",
+            f"Fitted on the training season ({int(train.label.notna().sum())} known windows); C = {m.C:g} by spatial "
+            f"block cross-validation; threshold {m.threshold:.3f} chosen on the development season. "
+            "Scores are on the development season, so they are optimistic for the threshold; the hold-out is untouched.",
+            "", md_table(rep.drop(columns="feature_set")),
+            "Dropped features: " + (", ".join(f"`{k}` ({v})" for k, v in m.dropped.items()) or "none"), "",
+            "Standardised coefficients (a sign against `feature_spec.json` is flagged, not forced):", "",
+            md_table(coefs)]) + "\n", encoding="utf8")
+        print(f"  {fs}: C={m.C:g}, threshold {m.threshold:.3f}, dropped {list(m.dropped)} -> {out.name}")
+    allrep = pd.concat(reports, ignore_index=True)
+    print(allrep.to_string(index=False))
+    return allrep
+
+
+def step_baseline(exp: ExperimentConfig, start: date, end: date, hazard: str = "flood") -> pd.DataFrame:
+    """Stage A rule baseline (§8): fit thresholds on train, score on development (§9.4).
+    Writes the thresholds to artifacts/ and a short report to reports/."""
+    import json
+
+    from ground.evaluation import metrics
+    from ground.ingest.audit import md_table
+    from ground.models import baseline
+
+    df = model_frame(exp, start, end, hazard)
     for name, part in df.groupby("split"):
         print(f"baseline ({hazard}) {name}: {metrics.counts(part.label)}")
     train = df[df.split == "train"]
@@ -688,7 +745,7 @@ def summarise(df: pd.DataFrame, out: Path) -> None:
 def main(argv: "List[str] | None" = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["grid", "weather", "features", "terrain", "rainfall", "audit", "rebuild", "built", "heatobs", "table",
-                                      "labels", "review-sample", "review-check", "baseline"])
+                                      "labels", "review-sample", "review-check", "baseline", "logreg"])
     ap.add_argument("--start", type=date.fromisoformat)
     ap.add_argument("--end", type=date.fromisoformat)
     ap.add_argument("--include-holdout", action="store_true")
@@ -730,6 +787,8 @@ def main(argv: "List[str] | None" = None) -> None:
         ap.error("--start and --end are required, with end >= start")
     if args.step == "weather":
         step_weather(exp, args.start, args.end)
+    elif args.step == "logreg":
+        step_logreg(exp, args.start, args.end, args.hazard)
     elif args.step == "baseline":
         step_baseline(exp, args.start, args.end, args.hazard)
     elif args.step == "labels":
