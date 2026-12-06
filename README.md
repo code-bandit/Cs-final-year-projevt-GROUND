@@ -26,6 +26,7 @@ Milestone 0–1 foundation:
 | Label protocol v1 (`labels/protocol.py`) | Draft rules; team must confirm (D-003) |
 | Rule baseline (`models/baseline.py`, `evaluation/metrics.py`) | Stage A (§8): flood = forecast rain ≥ X and low-HAND share ≥ Y; heat = forecast wet-bulb ≥ Z; thresholds fitted on train only, scored on development with counts, POD, FAR, CSI, Brier and PR-AUC vs prevalence, plus the rainy-window stratum (§9.4). Waits for labels |
 | Logistic regression (`models/logreg.py`) | Stage B (§8): median imputation + missing flags, standardised, class-weighted L2; C by spatial block CV on train; threshold on development; weather-only vs all features for RQ3; coefficient signs checked against `feature_spec.json`. Waits for labels |
+| Monotonic LightGBM (`models/lgbm.py`) | Stage B (§8): flood risk can only rise with rain, antecedent rain, low-HAND share and impervious surface and only fall with HAND and slope; heat risk only rises with wet-bulb and maximum temperature (directions from `feature_spec.json`); NaN handled natively; class-weighted; trees by spatial block CV; a post-fit check fails the run if any constraint is broken; native model file saved for ONNX. Waits for labels |
 | Label review tools (`labels/review.py`) | Protocol labels for every cell-window, label counts per split, stratified blind review sheets, Cohen's κ, adjudication and the reviewed set (§6.5); guide in `docs/review_guide.md` |
 | Splits and hold-out lock (`evaluation/splits.py`) | Done |
 | No-hindsight checks (`evaluation/checks.py`) | §9.2 checks 1–7 |
@@ -40,7 +41,7 @@ pip install -e ".[dev]"
 pytest
 ```
 
-The code supports Python 3.9+; the handbook recommends 3.11. Use a Python built with OpenSSL (for example MacPorts `/opt/local/bin/python3.10`): the macOS system Python 3.9 uses LibreSSL 2.8, which Overpass and NASA servers reject. On Intel Macs add `--only-binary llvmlite,numba` to the `pip install`.
+The code supports Python 3.9+; the handbook recommends 3.11. Use a Python built with OpenSSL (for example MacPorts `/opt/local/bin/python3.10`): the macOS system Python 3.9 uses LibreSSL 2.8, which Overpass and NASA servers reject. On Intel Macs add `--only-binary llvmlite,numba` to the `pip install`. LightGBM on macOS needs OpenMP: `sudo port install libomp` (or `brew install libomp`); without admin rights, point it at the copy bundled with scikit-learn: `install_name_tool -add_rpath "$PWD/.venv/lib/python3.10/site-packages/sklearn/.dylibs" .venv/lib/python3.10/site-packages/lightgbm/lib/lib_lightgbm.dylib && codesign -f -s - .venv/lib/python3.10/site-packages/lightgbm/lib/lib_lightgbm.dylib`.
 
 ## Local database
 
@@ -74,6 +75,7 @@ python -m ground.pipeline review-sample --start 2024-01-01 --end 2025-12-31 --n 
 python -m ground.pipeline review-check --batch <batch>
 python -m ground.pipeline baseline --start 2024-01-01 --end 2025-12-31   # rule baseline -> reports/baseline_flood.md
 python -m ground.pipeline logreg --start 2024-01-01 --end 2025-12-31     # logistic regression -> reports/logreg_flood_*.md
+python -m ground.pipeline lgbm --start 2024-01-01 --end 2025-12-31       # monotonic LightGBM -> reports/lgbm_flood_*.md
 python -m ground.pipeline audit                # rewrites reports/data_audit.md (about a minute)
 ```
 

@@ -12,6 +12,7 @@
   python -m ground.pipeline review-check --batch <folder under data/review>
   python -m ground.pipeline baseline --start 2024-01-01 --end 2025-12-31 [--hazard heat]   rule baseline
   python -m ground.pipeline logreg   --start 2024-01-01 --end 2025-12-31   logistic regression, weather vs all
+  python -m ground.pipeline lgbm     --start 2024-01-01 --end 2025-12-31   monotonic LightGBM, weather vs all
   python -m ground.pipeline built    [--date 2024-01-01]  OSM built environment (default: config snapshot)
   python -m ground.pipeline audit    [--no-checksums]     -> reports/data_audit.md
   python -m ground.pipeline rebuild  [--offline]          every step above, train + development only
@@ -650,6 +651,8 @@ def step_logreg(exp: ExperimentConfig, start: date, end: date, hazard: str = "fl
     df = model_frame(exp, start, end, hazard)
     train, dev = df[df.split == "train"], df[df.split == "development"]
     print(f"logreg ({hazard}) train {metrics.counts(train.label)}; development {metrics.counts(dev.label)}")
+    if train.label.notna().sum() == 0:
+        raise SystemExit(f"{hazard} logistic regression: no known labels in train. Collect evidence first (Milestone 0-2).")
     problems = checks.fit_cutoff(train[train.label.notna()], exp.splits, f"{hazard} logistic regression")
     if problems:
         raise checks.LeakageError("; ".join(problems))
@@ -682,6 +685,64 @@ def step_logreg(exp: ExperimentConfig, start: date, end: date, hazard: str = "fl
             "Standardised coefficients (a sign against `feature_spec.json` is flagged, not forced):", "",
             md_table(coefs)]) + "\n", encoding="utf8")
         print(f"  {fs}: C={m.C:g}, threshold {m.threshold:.3f}, dropped {list(m.dropped)} -> {out.name}")
+    allrep = pd.concat(reports, ignore_index=True)
+    print(allrep.to_string(index=False))
+    return allrep
+
+
+def step_lgbm(exp: ExperimentConfig, start: date, end: date, hazard: str = "flood",
+              feature_sets: Sequence[str] = ("weather", "all")) -> pd.DataFrame:
+    """Stage B monotonic LightGBM (§8), one model per feature set (weather vs all = RQ3)."""
+    import json
+
+    import joblib
+
+    from ground.evaluation import metrics
+    from ground.ingest.audit import md_table
+    from ground.models import lgbm
+
+    df = model_frame(exp, start, end, hazard)
+    train, dev = df[df.split == "train"], df[df.split == "development"]
+    print(f"lgbm ({hazard}) train {metrics.counts(train.label)}; development {metrics.counts(dev.label)}")
+    if train.label.notna().sum() == 0:
+        raise SystemExit(f"{hazard} LightGBM: no known labels in train. Collect evidence first (Milestone 0-2).")
+    problems = checks.fit_cutoff(train[train.label.notna()], exp.splits, f"{hazard} LightGBM")
+    if problems:
+        raise checks.LeakageError("; ".join(problems))
+    rainy = exp.raw["evaluation"].get("rainy_window_mm")
+    reports, art_dir = [], ROOT.parent / "artifacts"
+    art_dir.mkdir(parents=True, exist_ok=True)
+    for fs in feature_sets:
+        try:
+            m = lgbm.fit(train, hazard, fs)
+        except ValueError as e:
+            raise SystemExit(f"lgbm ({hazard}): {e}. Collect evidence first (Milestone 0-2).")
+        m.threshold = lgbm.choose_threshold(m, dev)
+        viol = lgbm.monotone_violations(m, dev if len(dev) else train)
+        if any(viol.values()):
+            raise SystemExit(f"lgbm ({hazard}, {fs}): monotone constraint broken: {viol}")
+        rep = lgbm.evaluate(m, dev, rainy).assign(feature_set=fs)
+        reports.append(rep)
+        stem = f"lgbm_{hazard}_{fs}_{FEATURE_VERSION}"
+        joblib.dump(m, art_dir / f"{stem}.joblib")
+        m.model.booster_.save_model(str(art_dir / f"{stem}.txt"))
+        (art_dir / f"{stem}.json").write_text(json.dumps({
+            "hazard": hazard, "feature_set": fs, "features": m.features, "monotone": m.monotone,
+            "dropped": m.dropped, "params": m.params, "cv_pr_auc": m.cv_scores, "threshold": m.threshold,
+            "feature_version": FEATURE_VERSION, "protocol_version": exp.protocol_version, "notes": m.notes}, indent=2))
+        out = REPORTS / f"lgbm_{hazard}_{fs}.md"
+        out.write_text("\n".join([
+            f"# Monotonic LightGBM: {hazard}, {fs} features", "",
+            f"Fitted on the training season ({int(train.label.notna().sum())} known windows) with "
+            f"{sum(1 for v in m.monotone if v)} monotonic constraints from `feature_spec.json`; settings "
+            f"{m.params} by spatial block cross-validation; threshold {m.threshold:.3f} chosen on the "
+            "development season. Scores are on the development season; the hold-out is untouched.",
+            "", md_table(rep.drop(columns="feature_set")),
+            "Constraint check (rows where nudging a constrained feature moved the prediction the wrong way): "
+            + ", ".join(f"`{k}` {v}" for k, v in viol.items()), "",
+            "Dropped features: " + (", ".join(f"`{k}` ({v})" for k, v in m.dropped.items()) or "none"), "",
+            "Feature importance (gain):", "", md_table(m.importance())]) + "\n", encoding="utf8")
+        print(f"  {fs}: {m.params}, threshold {m.threshold:.3f}, constraint violations {sum(viol.values())} -> {out.name}")
     allrep = pd.concat(reports, ignore_index=True)
     print(allrep.to_string(index=False))
     return allrep
@@ -745,7 +806,7 @@ def summarise(df: pd.DataFrame, out: Path) -> None:
 def main(argv: "List[str] | None" = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["grid", "weather", "features", "terrain", "rainfall", "audit", "rebuild", "built", "heatobs", "table",
-                                      "labels", "review-sample", "review-check", "baseline", "logreg"])
+                                      "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm"])
     ap.add_argument("--start", type=date.fromisoformat)
     ap.add_argument("--end", type=date.fromisoformat)
     ap.add_argument("--include-holdout", action="store_true")
@@ -787,6 +848,8 @@ def main(argv: "List[str] | None" = None) -> None:
         ap.error("--start and --end are required, with end >= start")
     if args.step == "weather":
         step_weather(exp, args.start, args.end)
+    elif args.step == "lgbm":
+        step_lgbm(exp, args.start, args.end, args.hazard)
     elif args.step == "logreg":
         step_logreg(exp, args.start, args.end, args.hazard)
     elif args.step == "baseline":
