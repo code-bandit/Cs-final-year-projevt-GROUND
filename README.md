@@ -27,6 +27,7 @@ Milestone 0–1 foundation:
 | Rule baseline (`models/baseline.py`, `evaluation/metrics.py`) | Stage A (§8): flood = forecast rain ≥ X and low-HAND share ≥ Y; heat = forecast wet-bulb ≥ Z; thresholds fitted on train only, scored on development with counts, POD, FAR, CSI, Brier and PR-AUC vs prevalence, plus the rainy-window stratum (§9.4). Waits for labels |
 | Logistic regression (`models/logreg.py`) | Stage B (§8): median imputation + missing flags, standardised, class-weighted L2; C by spatial block CV on train; threshold on development; weather-only vs all features for RQ3; coefficient signs checked against `feature_spec.json`. Waits for labels |
 | Monotonic LightGBM (`models/lgbm.py`) | Stage B (§8): flood risk can only rise with rain, antecedent rain, low-HAND share and impervious surface and only fall with HAND and slope; heat risk only rises with wet-bulb and maximum temperature (directions from `feature_spec.json`); NaN handled natively; class-weighted; trees by spatial block CV; a post-fit check fails the run if any constraint is broken; native model file saved for ONNX. Waits for labels |
+| GNN (`models/gnn.py`, `spatial/graph.py`) | Chapter 3.4: cells as nodes; drainage edges from DEM flow directions (weighted by catchment area crossing) and road edges from the dated OSM snapshot; a relational GCN in NumPy with gradients checked against finite differences; class-weighted, early stopping on the last fifth of train (D-017). Waits for labels |
 | Label review tools (`labels/review.py`) | Protocol labels for every cell-window, label counts per split, stratified blind review sheets, Cohen's κ, adjudication and the reviewed set (§6.5); guide in `docs/review_guide.md` |
 | Splits and hold-out lock (`evaluation/splits.py`) | Done |
 | No-hindsight checks (`evaluation/checks.py`) | §9.2 checks 1–7 |
@@ -76,6 +77,8 @@ python -m ground.pipeline review-check --batch <batch>
 python -m ground.pipeline baseline --start 2024-01-01 --end 2025-12-31   # rule baseline -> reports/baseline_flood.md
 python -m ground.pipeline logreg --start 2024-01-01 --end 2025-12-31     # logistic regression -> reports/logreg_flood_*.md
 python -m ground.pipeline lgbm --start 2024-01-01 --end 2025-12-31       # monotonic LightGBM -> reports/lgbm_flood_*.md
+python -m ground.pipeline graph                # cell graph: drainage + road edges
+python -m ground.pipeline gnn --start 2024-01-01 --end 2025-12-31        # GNN -> reports/gnn_flood_*.md
 python -m ground.pipeline audit                # rewrites reports/data_audit.md (about a minute)
 ```
 

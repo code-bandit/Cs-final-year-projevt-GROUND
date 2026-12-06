@@ -21,6 +21,7 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 | D-014 | IMERG source, subsetting and cell assignment | proposed; switched to NASA Earthdata Cloud, verified on real data 2026-12-06 |
 | D-015 | Built-environment proxy from dated OpenStreetMap | proposed |
 | D-016 | Heat: forecast inputs, wet-bulb formula and label source | proposed |
+| D-017 | GNN graph and implementation | proposed |
 
 ---
 
@@ -141,4 +142,16 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 - **Not decided:** the wet-bulb danger level for the heat labelling function (`heat.danger_wetbulb_c`). Chapter 3.2 says it is agreed with local experts and set below 35 °C; until then the heat labelling function abstains. Because Lagos never came near 35 °C, a useful level must be local (around 26–28 °C on these data) and should be justified from health or impact evidence, not from the survivability limit.
 - **Limitation:** forecast and reanalysis grids are far coarser than the cells (ERA5-Land gives 2 grid points for the pilot, adjusted by Open-Meteo for each cell's elevation), so heat will be close to uniform across the pilot. Differences between cells must come from the built environment (D-015) and, later, land-surface temperature and embeddings.
 - **Revisit if:** a local weather-station record (e.g. NiMet Lagos) becomes available for labels, or experts set the danger level.
+
+## D-017 GNN graph and implementation — proposed (2026-12-06)
+- **Context:** Chapter 3.4 and the pre-data defence slides stack monotonic LightGBM with a GNN in which each cell is a node, with edges downhill along the drainage network and between neighbours along major roads.
+- **Graph (`spatial/graph.py`, step `graph`):**
+  - *Drainage*, directed u → v: water leaves pixels of u for pixels of v (D8 flow directions of the conditioned FABDEM, D-013). Weight = contributing area carried across (km²). Pilot: 192 edges, no isolated cell; the strongest chain carries about 35 km² into a 94%-lagoon cell. 64 neighbouring pairs drain both ways (flat ground).
+  - *Road*, undirected: a tertiary-or-higher road from the 2026-03-31 OSM snapshot (D-015) runs from u into v. Pilot: 64 edges; 5 cells have no major road (one is all lagoon).
+  - Both are static and pre-hold-out.
+- **Model (`models/gnn.py`, step `gnn`):** a two-layer relational GCN with separate weights for self, drainage (upstream average) and road neighbours; same imputation and scaling as the logistic regression; class-weighted cross-entropy on known labels only; L2; Adam; early stopping on the last fifth of the training season by date.
+- **Why NumPy, not PyTorch:** the graph has 55 nodes; the last PyTorch build for Intel Macs (2.2) clashes with NumPy 2 in this environment and would make CI much heavier. Gradients are written by hand and checked against finite differences in the tests, which also makes the method easy to describe in Chapter 3.
+- **Not monotonic:** the physics constraints are enforced in LightGBM; the stacked model will report how often the combination breaks a constraint.
+- **Evidence it works (tests):** on a synthetic chain where a cell floods only when the cell upstream gets heavy rain, the GNN reaches PR-AUC > 0.9 while the same model without edges stays near prevalence.
+- **Revisit if:** a surveyed drainage network becomes available (better drainage edges than the DEM), or the city-wide grid makes the graph large enough to justify a framework.
 

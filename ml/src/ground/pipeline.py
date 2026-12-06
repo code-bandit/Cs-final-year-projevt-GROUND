@@ -13,6 +13,8 @@
   python -m ground.pipeline baseline --start 2024-01-01 --end 2025-12-31 [--hazard heat]   rule baseline
   python -m ground.pipeline logreg   --start 2024-01-01 --end 2025-12-31   logistic regression, weather vs all
   python -m ground.pipeline lgbm     --start 2024-01-01 --end 2025-12-31   monotonic LightGBM, weather vs all
+  python -m ground.pipeline graph                     drainage + road edges between cells (stored inputs)
+  python -m ground.pipeline gnn      --start 2024-01-01 --end 2025-12-31   GNN, weather vs all
   python -m ground.pipeline built    [--date 2024-01-01]  OSM built environment (default: config snapshot)
   python -m ground.pipeline audit    [--no-checksums]     -> reports/data_audit.md
   python -m ground.pipeline rebuild  [--offline]          every step above, train + development only
@@ -25,7 +27,7 @@ import argparse
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import List, Sequence, Tuple
+from typing import Dict, List, Sequence, Tuple
 
 import pandas as pd
 
@@ -195,10 +197,116 @@ def step_terrain(exp: ExperimentConfig, product: "str | None" = None, offline: b
     return feats
 
 
+def osm_elements(exp: ExperimentConfig, snapshot: date, offline: bool = False) -> Dict[str, list]:
+    """OSM as it was on `snapshot` (D-015), split into buildings, roads, parking and drains.
+    Cached per tile query, so a second call never downloads."""
+    from ground.ingest import osm
+
+    bcfg = exp.raw["built"]
+    widths = {k: float(v) for k, v in bcfg["road_width_m"].items()}
+    cells = pd.read_parquet(CELLS)
+    b = float(bcfg["bbox_buffer_deg"])
+    bbox = (cells.centroid_lat.min() - b, cells.centroid_lon.min() - b,
+            cells.centroid_lat.max() + b, cells.centroid_lon.max() + b)
+    cache, man = DATA / "raw" / "osm", DATA / "raw" / "manifest.jsonl"
+    n = int(bcfg.get("tiles_per_side", 4))
+    got = []
+    for tb in osm.tiles(bbox, n):
+        got += osm.elements(osm.fetch(osm.query(snapshot, tb, list(widths)), cache, man, offline))
+    els = osm.split(osm.unique(got), list(widths))
+    print("OSM on " + f"{snapshot}: " + ", ".join(f"{len(v):,} {k}" for k, v in els.items()))
+    return els
+
+
+def graph_path(exp: ExperimentConfig) -> Path:
+    return DATA / "processed" / f"graph_edges_{exp.grid_version}.parquet"
+
+
+def step_graph(exp: ExperimentConfig, offline: bool = True) -> pd.DataFrame:
+    """Cell graph for the GNN (Chapter 3.4): drainage edges from the DEM's flow directions and road
+    edges from the dated OSM snapshot. Uses stored inputs only."""
+    from ground.spatial import graph
+
+    tcfg = exp.raw["terrain"]
+    cfg = terrain.TerrainConfig(buffer_deg=float(tcfg["buffer_deg"]),
+                                stream_threshold_km2=float(tcfg["stream_threshold_km2"]),
+                                hand_low_m=float(tcfg["hand_low_m"]))
+    crop_path = DATA / "interim" / "dem" / f"{tcfg['dem_product']}_{exp.grid_version}.tif"
+    if not crop_path.exists():
+        raise SystemExit(f"no {crop_path.name}; run the terrain step first")
+    cells = pd.read_parquet(CELLS)
+    rasters = terrain.compute(crop_path, cfg)
+    pixels = terrain.pixel_cells(rasters, exp.h3_resolution, cells.cell_id)
+    drain = graph.drainage_edges(rasters.fdir, rasters.acc_km2, pixels)
+    snapshot = date.fromisoformat(str(exp.raw["built"]["snapshot_date"]))
+    roads = graph.road_edges(osm_elements(exp, snapshot, offline)["roads"], cells.cell_id, exp.h3_resolution)
+    edges = pd.concat([drain, roads], ignore_index=True)
+    edges["dem_product"], edges["osm_snapshot"] = tcfg["dem_product"], snapshot.isoformat()
+    out = graph_path(exp)
+    edges.to_parquet(out, index=False)
+    print(f"graph: {graph.summary(edges, list(cells.cell_id))} -> {out.name}")
+    return edges
+
+
+def step_gnn(exp: ExperimentConfig, start: date, end: date, hazard: str = "flood",
+             feature_sets: Sequence[str] = ("weather", "all")) -> pd.DataFrame:
+    """GNN over drainage and road edges (Chapter 3.4), one model per feature set."""
+    import json
+
+    import joblib
+
+    from ground.evaluation import metrics
+    from ground.ingest.audit import md_table
+    from ground.models import gnn
+    from ground.spatial import graph
+
+    df = model_frame(exp, start, end, hazard)
+    train, dev = df[df.split == "train"], df[df.split == "development"]
+    print(f"gnn ({hazard}) train {metrics.counts(train.label)}; development {metrics.counts(dev.label)}")
+    if train.label.notna().sum() == 0:
+        raise SystemExit(f"{hazard} GNN: no known labels in train. Collect evidence first (Milestone 0-2).")
+    problems = checks.fit_cutoff(train[train.label.notna()], exp.splits, f"{hazard} GNN")
+    if problems:
+        raise checks.LeakageError("; ".join(problems))
+    if not graph_path(exp).exists():
+        raise SystemExit("no graph edges; run the graph step first")
+    edges = pd.read_parquet(graph_path(exp))
+    cell_ids = list(pd.read_parquet(CELLS).cell_id)
+    Ad, Ar = graph.adjacency(edges, cell_ids, "drainage"), graph.adjacency(edges, cell_ids, "road")
+    rainy = exp.raw["evaluation"].get("rainy_window_mm")
+    reports, art_dir = [], ROOT.parent / "artifacts"
+    art_dir.mkdir(parents=True, exist_ok=True)
+    for fs in feature_sets:
+        try:
+            m = gnn.fit(train, Ad, Ar, cell_ids, hazard, fs)
+        except ValueError as e:
+            raise SystemExit(f"gnn ({hazard}): {e}. Collect evidence first (Milestone 0-2).")
+        m.threshold = gnn.choose_threshold(m, dev)
+        rep = gnn.evaluate(m, dev, rainy).assign(feature_set=fs)
+        reports.append(rep)
+        stem = f"gnn_{hazard}_{fs}_{FEATURE_VERSION}"
+        joblib.dump(m, art_dir / f"{stem}.joblib")
+        (art_dir / f"{stem}.json").write_text(json.dumps({
+            "hazard": hazard, "feature_set": fs, "features": m.features, "dropped": m.dropped,
+            "hidden": m.hidden, "epochs": m.epochs_run, "best_val_loss": m.best_val_loss,
+            "threshold": m.threshold, "feature_version": FEATURE_VERSION, "notes": m.notes}, indent=2))
+        out = REPORTS / f"gnn_{hazard}_{fs}.md"
+        out.write_text("\n".join([
+            f"# GNN: {hazard}, {fs} features", "",
+            f"Relational GCN over {graph.summary(edges, cell_ids)}; {m.hidden} hidden units, "
+            f"{m.epochs_run} epochs (early stopping on the last fifth of the training season); threshold "
+            f"{m.threshold:.3f} chosen on the development season. Not monotonic: the constraints live in LightGBM.",
+            "", md_table(rep.drop(columns="feature_set")),
+            "Notes: " + ("; ".join(m.notes) or "none")]) + "\n", encoding="utf8")
+        print(f"  {fs}: {m.epochs_run} epochs, threshold {m.threshold:.3f} -> {out.name}")
+    allrep = pd.concat(reports, ignore_index=True)
+    print(allrep.to_string(index=False))
+    return allrep
+
+
 def step_built(exp: ExperimentConfig, snapshot: "date | None" = None, offline: bool = False) -> pd.DataFrame:
     """Built-environment features from OSM as it was on `snapshot` (D-015)."""
     from ground.features import built
-    from ground.ingest import osm
 
     bcfg = exp.raw["built"]
     snapshot = snapshot or date.fromisoformat(str(bcfg["snapshot_date"]))
@@ -206,19 +314,8 @@ def step_built(exp: ExperimentConfig, snapshot: "date | None" = None, offline: b
         raise SystemExit(f"OSM snapshot {snapshot} is not before the hold-out ({exp.splits.holdout[0]}) (§5.2)")
     widths = {k: float(v) for k, v in bcfg["road_width_m"].items()}
     cells = pd.read_parquet(CELLS)
-    b = float(bcfg["bbox_buffer_deg"])
-    bbox = (cells.centroid_lat.min() - b, cells.centroid_lon.min() - b,
-            cells.centroid_lat.max() + b, cells.centroid_lon.max() + b)
     proj = built.Projection(float(cells.centroid_lat.mean()), float(cells.centroid_lon.mean()))
-    cache, man = DATA / "raw" / "osm", DATA / "raw" / "manifest.jsonl"
-
-    n = int(bcfg.get("tiles_per_side", 4))
-    got = []
-    for k, tb in enumerate(osm.tiles(bbox, n), 1):
-        got += osm.elements(osm.fetch(osm.query(snapshot, tb, list(widths)), cache, man, offline))
-        print(f"  tile {k}/{n * n}", flush=True)
-    els = osm.split(osm.unique(got), list(widths))
-    print("built: OSM on " + f"{snapshot}: " + ", ".join(f"{len(v):,} {k}" for k, v in els.items()))
+    els = osm_elements(exp, snapshot, offline)
 
     feats = built.cell_features(
         built.cell_polygons(list(cells.cell_id), proj),
@@ -817,7 +914,7 @@ def summarise(df: pd.DataFrame, out: Path) -> None:
 def main(argv: "List[str] | None" = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["grid", "weather", "features", "terrain", "rainfall", "audit", "rebuild", "built", "heatobs", "table",
-                                      "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm"])
+                                      "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm", "graph", "gnn"])
     ap.add_argument("--start", type=date.fromisoformat)
     ap.add_argument("--end", type=date.fromisoformat)
     ap.add_argument("--include-holdout", action="store_true")
@@ -844,6 +941,9 @@ def main(argv: "List[str] | None" = None) -> None:
     if args.step == "built":
         step_built(exp, args.date)
         return
+    if args.step == "graph":
+        step_graph(exp)
+        return
     if args.step == "review-check":
         if not args.batch:
             ap.error("--batch is required")
@@ -859,6 +959,8 @@ def main(argv: "List[str] | None" = None) -> None:
         ap.error("--start and --end are required, with end >= start")
     if args.step == "weather":
         step_weather(exp, args.start, args.end)
+    elif args.step == "gnn":
+        step_gnn(exp, args.start, args.end, args.hazard)
     elif args.step == "lgbm":
         step_lgbm(exp, args.start, args.end, args.hazard)
     elif args.step == "logreg":
