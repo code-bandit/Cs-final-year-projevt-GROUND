@@ -1,0 +1,499 @@
+{
+  "feature_version": "wx-v2",
+  "order": [
+    "wx_fc_rain_window_sum",
+    "wx_fc_rain_window_max_1h",
+    "wx_fc_model_spread",
+    "wx_fc_tmax_window",
+    "wx_fc_twb_max_window",
+    "wx_fc_twb_mean_window",
+    "wx_fc_rh_mean_window",
+    "wx_fc_twb_model_spread",
+    "ante_rain_6h",
+    "ante_rain_24h",
+    "ante_rain_72h",
+    "phy_elev_mean",
+    "phy_hand_p10",
+    "phy_hand_median",
+    "phy_low_hand_frac",
+    "phy_twi_mean",
+    "phy_slope_mean",
+    "phy_water_frac",
+    "built_impervious_frac",
+    "built_building_frac",
+    "built_building_per_km2",
+    "built_road_km_per_km2",
+    "built_drain_km_per_km2",
+    "miss_fc_hours",
+    "miss_heat_hours",
+    "miss_ante_hours",
+    "src_age_hours"
+  ],
+  "features": [
+    {
+      "order": 0,
+      "name": "wx_fc_rain_window_sum",
+      "group": "wx",
+      "unit": "mm",
+      "source": "Open-Meteo Previous Runs (ecmwf_ifs025, gfs_seamless, icon_seamless), D-004",
+      "spatial_op": "model grid value at the cell centroid; mean over models",
+      "time_window": "[T, T+24h)",
+      "missing_rule": "NaN if no model has a usable hour; partial windows flagged by the miss_ column",
+      "kind": "dynamic",
+      "monotone": {
+        "flood": 1,
+        "heat": 0
+      }
+    },
+    {
+      "order": 1,
+      "name": "wx_fc_rain_window_max_1h",
+      "group": "wx",
+      "unit": "mm/h",
+      "source": "Open-Meteo Previous Runs (ecmwf_ifs025, gfs_seamless, icon_seamless), D-004",
+      "spatial_op": "model grid value at the cell centroid; mean over models of the wettest hour",
+      "time_window": "[T, T+24h)",
+      "missing_rule": "NaN if no model has a usable hour; partial windows flagged by the miss_ column",
+      "kind": "dynamic",
+      "monotone": {
+        "flood": 1,
+        "heat": 0
+      }
+    },
+    {
+      "order": 2,
+      "name": "wx_fc_model_spread",
+      "group": "wx",
+      "unit": "mm",
+      "source": "Open-Meteo Previous Runs (ecmwf_ifs025, gfs_seamless, icon_seamless), D-004",
+      "spatial_op": "std over models of the window total",
+      "time_window": "[T, T+24h)",
+      "missing_rule": "NaN with fewer than two models",
+      "kind": "dynamic",
+      "monotone": {
+        "flood": 0,
+        "heat": 0
+      }
+    },
+    {
+      "order": 3,
+      "name": "wx_fc_tmax_window",
+      "group": "wx",
+      "unit": "°C",
+      "source": "Open-Meteo Previous Runs (ecmwf_ifs025, gfs_seamless, icon_seamless), D-004",
+      "spatial_op": "model grid value at the cell centroid; mean over models of the hottest hour",
+      "time_window": "[T, T+24h)",
+      "missing_rule": "NaN if no model has a usable hour; partial windows flagged by the miss_ column",
+      "kind": "dynamic",
+      "monotone": {
+        "flood": 0,
+        "heat": 1
+      }
+    },
+    {
+      "order": 4,
+      "name": "wx_fc_twb_max_window",
+      "group": "wx",
+      "unit": "°C",
+      "source": "Open-Meteo Previous Runs (ecmwf_ifs025, gfs_seamless, icon_seamless), D-004; wet-bulb by Stull (2011)",
+      "spatial_op": "model grid value at the cell centroid; mean over models of the highest hourly wet-bulb",
+      "time_window": "[T, T+24h)",
+      "missing_rule": "NaN if no model has a usable hour; partial windows flagged by the miss_ column",
+      "kind": "dynamic",
+      "monotone": {
+        "flood": 0,
+        "heat": 1
+      }
+    },
+    {
+      "order": 5,
+      "name": "wx_fc_twb_mean_window",
+      "group": "wx",
+      "unit": "°C",
+      "source": "Open-Meteo Previous Runs (ecmwf_ifs025, gfs_seamless, icon_seamless), D-004; wet-bulb by Stull (2011)",
+      "spatial_op": "model grid value at the cell centroid; mean over models of the mean hourly wet-bulb",
+      "time_window": "[T, T+24h)",
+      "missing_rule": "NaN if no model has a usable hour; partial windows flagged by the miss_ column",
+      "kind": "dynamic",
+      "monotone": {
+        "flood": 0,
+        "heat": 1
+      }
+    },
+    {
+      "order": 6,
+      "name": "wx_fc_rh_mean_window",
+      "group": "wx",
+      "unit": "%",
+      "source": "Open-Meteo Previous Runs (ecmwf_ifs025, gfs_seamless, icon_seamless), D-004",
+      "spatial_op": "model grid value at the cell centroid; mean over models of mean relative humidity",
+      "time_window": "[T, T+24h)",
+      "missing_rule": "NaN if no model has a usable hour; partial windows flagged by the miss_ column",
+      "kind": "dynamic",
+      "monotone": {
+        "flood": 0,
+        "heat": 0
+      }
+    },
+    {
+      "order": 7,
+      "name": "wx_fc_twb_model_spread",
+      "group": "wx",
+      "unit": "°C",
+      "source": "Open-Meteo Previous Runs (ecmwf_ifs025, gfs_seamless, icon_seamless), D-004",
+      "spatial_op": "std over models of the wet-bulb maximum",
+      "time_window": "[T, T+24h)",
+      "missing_rule": "NaN with fewer than two models",
+      "kind": "dynamic",
+      "monotone": {
+        "flood": 0,
+        "heat": 0
+      }
+    },
+    {
+      "order": 8,
+      "name": "ante_rain_6h",
+      "group": "ante",
+      "unit": "mm",
+      "source": "GPM IMERG Early V07 (D-011, D-014)",
+      "spatial_op": "IMERG pixel containing the cell centroid",
+      "time_window": "[T - 4h - 6h, T - 4h)",
+      "missing_rule": "NaN until IMERG is downloaded; gaps flagged by miss_ante_hours, never filled",
+      "kind": "dynamic",
+      "monotone": {
+        "flood": 1,
+        "heat": 0
+      }
+    },
+    {
+      "order": 9,
+      "name": "ante_rain_24h",
+      "group": "ante",
+      "unit": "mm",
+      "source": "GPM IMERG Early V07 (D-011, D-014)",
+      "spatial_op": "IMERG pixel containing the cell centroid",
+      "time_window": "[T - 4h - 24h, T - 4h)",
+      "missing_rule": "NaN until IMERG is downloaded; gaps flagged by miss_ante_hours, never filled",
+      "kind": "dynamic",
+      "monotone": {
+        "flood": 1,
+        "heat": 0
+      }
+    },
+    {
+      "order": 10,
+      "name": "ante_rain_72h",
+      "group": "ante",
+      "unit": "mm",
+      "source": "GPM IMERG Early V07 (D-011, D-014)",
+      "spatial_op": "IMERG pixel containing the cell centroid",
+      "time_window": "[T - 4h - 72h, T - 4h)",
+      "missing_rule": "NaN until IMERG is downloaded; gaps flagged by miss_ante_hours, never filled",
+      "kind": "dynamic",
+      "monotone": {
+        "flood": 1,
+        "heat": 0
+      }
+    },
+    {
+      "order": 11,
+      "name": "phy_elev_mean",
+      "group": "phy",
+      "unit": "m",
+      "source": "FABDEM V1-2 (D-013)",
+      "spatial_op": "mean of 30 m pixels in the cell",
+      "time_window": "static",
+      "missing_rule": "none (all cells covered)",
+      "kind": "static",
+      "monotone": {
+        "flood": 0,
+        "heat": 0
+      }
+    },
+    {
+      "order": 12,
+      "name": "phy_hand_p10",
+      "group": "phy",
+      "unit": "m",
+      "source": "FABDEM V1-2 (D-013)",
+      "spatial_op": "10th percentile of pixel HAND in the cell",
+      "time_window": "static",
+      "missing_rule": "none",
+      "kind": "static",
+      "monotone": {
+        "flood": -1,
+        "heat": 0
+      }
+    },
+    {
+      "order": 13,
+      "name": "phy_hand_median",
+      "group": "phy",
+      "unit": "m",
+      "source": "FABDEM V1-2 (D-013)",
+      "spatial_op": "median of pixel HAND in the cell",
+      "time_window": "static",
+      "missing_rule": "none",
+      "kind": "static",
+      "monotone": {
+        "flood": 0,
+        "heat": 0
+      }
+    },
+    {
+      "order": 14,
+      "name": "phy_low_hand_frac",
+      "group": "phy",
+      "unit": "fraction",
+      "source": "FABDEM V1-2 (D-013)",
+      "spatial_op": "share of pixels with HAND <= 1 m",
+      "time_window": "static",
+      "missing_rule": "none",
+      "kind": "static",
+      "monotone": {
+        "flood": 1,
+        "heat": 0
+      }
+    },
+    {
+      "order": 15,
+      "name": "phy_twi_mean",
+      "group": "phy",
+      "unit": "index",
+      "source": "FABDEM V1-2 (D-013)",
+      "spatial_op": "mean topographic wetness index",
+      "time_window": "static",
+      "missing_rule": "none",
+      "kind": "static",
+      "monotone": {
+        "flood": 0,
+        "heat": 0
+      }
+    },
+    {
+      "order": 16,
+      "name": "phy_slope_mean",
+      "group": "phy",
+      "unit": "degrees",
+      "source": "FABDEM V1-2 (D-013)",
+      "spatial_op": "mean pixel slope",
+      "time_window": "static",
+      "missing_rule": "none",
+      "kind": "static",
+      "monotone": {
+        "flood": -1,
+        "heat": 0
+      }
+    },
+    {
+      "order": 17,
+      "name": "phy_water_frac",
+      "group": "phy",
+      "unit": "fraction",
+      "source": "FABDEM V1-2 (D-013)",
+      "spatial_op": "share of pixels at or below 0 m",
+      "time_window": "static",
+      "missing_rule": "none",
+      "kind": "static",
+      "monotone": {
+        "flood": 0,
+        "heat": 0
+      }
+    },
+    {
+      "order": 18,
+      "name": "built_impervious_frac",
+      "group": "built",
+      "unit": "fraction",
+      "source": "OpenStreetMap via Overpass, dated snapshot (D-015)",
+      "spatial_op": "union of buildings, road surfaces and parking, clipped to the cell",
+      "time_window": "static",
+      "missing_rule": "none",
+      "kind": "static",
+      "monotone": {
+        "flood": 1,
+        "heat": 0
+      }
+    },
+    {
+      "order": 19,
+      "name": "built_building_frac",
+      "group": "built",
+      "unit": "fraction",
+      "source": "OpenStreetMap via Overpass, dated snapshot (D-015)",
+      "spatial_op": "building footprint area / cell area",
+      "time_window": "static",
+      "missing_rule": "none",
+      "kind": "static",
+      "monotone": {
+        "flood": 0,
+        "heat": 0
+      }
+    },
+    {
+      "order": 20,
+      "name": "built_building_per_km2",
+      "group": "built",
+      "unit": "1/km²",
+      "source": "OpenStreetMap via Overpass, dated snapshot (D-015)",
+      "spatial_op": "buildings with centroid in the cell / cell area",
+      "time_window": "static",
+      "missing_rule": "none",
+      "kind": "static",
+      "monotone": {
+        "flood": 0,
+        "heat": 0
+      }
+    },
+    {
+      "order": 21,
+      "name": "built_road_km_per_km2",
+      "group": "built",
+      "unit": "km/km²",
+      "source": "OpenStreetMap via Overpass, dated snapshot (D-015)",
+      "spatial_op": "drivable road length clipped to the cell / cell area",
+      "time_window": "static",
+      "missing_rule": "none",
+      "kind": "static",
+      "monotone": {
+        "flood": 0,
+        "heat": 0
+      }
+    },
+    {
+      "order": 22,
+      "name": "built_drain_km_per_km2",
+      "group": "built",
+      "unit": "km/km²",
+      "source": "OpenStreetMap via Overpass, dated snapshot (D-015)",
+      "spatial_op": "mapped drain, ditch and canal length / cell area",
+      "time_window": "static",
+      "missing_rule": "none (sparse mapping: 0 means none mapped)",
+      "kind": "static",
+      "monotone": {
+        "flood": 0,
+        "heat": 0
+      }
+    },
+    {
+      "order": 23,
+      "name": "miss_fc_hours",
+      "group": "miss",
+      "unit": "hours",
+      "source": "Open-Meteo Previous Runs (ecmwf_ifs025, gfs_seamless, icon_seamless), D-004",
+      "spatial_op": "worst model",
+      "time_window": "[T, T+24h)",
+      "missing_rule": "24 when no forecast at all",
+      "kind": "dynamic",
+      "monotone": {
+        "flood": 0,
+        "heat": 0
+      }
+    },
+    {
+      "order": 24,
+      "name": "miss_heat_hours",
+      "group": "miss",
+      "unit": "hours",
+      "source": "Open-Meteo Previous Runs (ecmwf_ifs025, gfs_seamless, icon_seamless), D-004",
+      "spatial_op": "worst model; an hour needs temperature and humidity",
+      "time_window": "[T, T+24h)",
+      "missing_rule": "24 when no forecast at all",
+      "kind": "dynamic",
+      "monotone": {
+        "flood": 0,
+        "heat": 0
+      }
+    },
+    {
+      "order": 25,
+      "name": "miss_ante_hours",
+      "group": "miss",
+      "unit": "hours",
+      "source": "GPM IMERG Early V07 (D-011, D-014)",
+      "spatial_op": "hours of the 72 h window with no observation",
+      "time_window": "[T - 4h - 72h, T - 4h)",
+      "missing_rule": "72 when IMERG is absent",
+      "kind": "dynamic",
+      "monotone": {
+        "flood": 0,
+        "heat": 0
+      }
+    },
+    {
+      "order": 26,
+      "name": "src_age_hours",
+      "group": "miss",
+      "unit": "hours",
+      "source": "all dynamic inputs",
+      "spatial_op": "issue_time - latest available_at",
+      "time_window": "at T",
+      "missing_rule": "NaN when no dynamic input",
+      "kind": "dynamic",
+      "monotone": {
+        "flood": 0,
+        "heat": 0
+      }
+    }
+  ],
+  "monotone_constraints": {
+    "flood": [
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0,
+      -1,
+      0,
+      1,
+      0,
+      -1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "heat": [
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  }
+}
