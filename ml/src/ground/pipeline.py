@@ -15,6 +15,7 @@
   python -m ground.pipeline lgbm     --start 2024-01-01 --end 2025-12-31   monotonic LightGBM, weather vs all
   python -m ground.pipeline graph                     drainage + road edges between cells (stored inputs)
   python -m ground.pipeline gnn      --start 2024-01-01 --end 2025-12-31   GNN, weather vs all
+  python -m ground.pipeline stack    --start 2024-01-01 --end 2025-12-31   LightGBM + GNN, meta-learner on OOF
   python -m ground.pipeline built    [--date 2024-01-01]  OSM built environment (default: config snapshot)
   python -m ground.pipeline audit    [--no-checksums]     -> reports/data_audit.md
   python -m ground.pipeline rebuild  [--offline]          every step above, train + development only
@@ -856,6 +857,67 @@ def step_lgbm(exp: ExperimentConfig, start: date, end: date, hazard: str = "floo
     return allrep
 
 
+def step_stack(exp: ExperimentConfig, start: date, end: date, hazard: str = "flood",
+               feature_set: str = "all") -> pd.DataFrame:
+    """Stacked LightGBM + GNN with a logistic meta-learner on out-of-fold predictions (Chapter 3.4)."""
+    import json
+
+    import joblib
+
+    from ground.evaluation import metrics
+    from ground.ingest.audit import md_table
+    from ground.models import stack
+    from ground.spatial import graph
+
+    df = model_frame(exp, start, end, hazard)
+    train, dev = df[df.split == "train"], df[df.split == "development"]
+    print(f"stack ({hazard}) train {metrics.counts(train.label)}; development {metrics.counts(dev.label)}")
+    if train.label.notna().sum() == 0:
+        raise SystemExit(f"{hazard} stack: no known labels in train. Collect evidence first (Milestone 0-2).")
+    problems = checks.fit_cutoff(train[train.label.notna()], exp.splits, f"{hazard} stack")
+    if problems:
+        raise checks.LeakageError("; ".join(problems))
+    if not graph_path(exp).exists():
+        raise SystemExit("no graph edges; run the graph step first")
+    edges = pd.read_parquet(graph_path(exp))
+    cell_ids = list(pd.read_parquet(CELLS).cell_id)
+    Ad, Ar = graph.adjacency(edges, cell_ids, "drainage"), graph.adjacency(edges, cell_ids, "road")
+    try:
+        m = stack.fit(train, Ad, Ar, cell_ids, hazard, feature_set)
+    except ValueError as e:
+        raise SystemExit(f"stack ({hazard}): {e}. Collect evidence first (Milestone 0-2).")
+    m.threshold = stack.choose_threshold(m, dev)
+    viol = stack.monotone_violations(m, dev if len(dev) else train)
+    rep = stack.evaluate(m, dev, exp.raw["evaluation"].get("rainy_window_mm"))
+    art = ROOT.parent / "artifacts"
+    art.mkdir(parents=True, exist_ok=True)
+    stem = f"stack_{hazard}_{feature_set}_{FEATURE_VERSION}"
+    joblib.dump(m, art / f"{stem}.joblib")
+    (art / f"{stem}.json").write_text(json.dumps({
+        "hazard": hazard, "feature_set": feature_set, "meta_bases": m.meta.bases, "meta_coef": m.meta.coef,
+        "meta_intercept": m.meta.intercept, "dropped_bases": m.meta.dropped, "oof": m.oof_scores,
+        "threshold": m.threshold, "monotone_violations": viol, "feature_version": FEATURE_VERSION}, indent=2))
+    weights = ", ".join(f"{b} {c:.3f}" for b, c in zip(m.meta.bases, m.meta.coef))
+    out = REPORTS / f"stack_{hazard}_{feature_set}.md"
+    out.write_text("\n".join([
+        f"# Stacked model: {hazard}, {feature_set} features", "",
+        f"Monotonic LightGBM + GNN, combined on the log-odds scale by a logistic meta-learner fitted on "
+        f"out-of-fold predictions from 5 time folds of the training season (3-day buffers). Meta weights: "
+        f"{weights}; intercept {m.meta.intercept:.3f}"
+        + (f"; dropped for a negative weight: {', '.join(m.meta.dropped)}" if m.meta.dropped else "") + ".",
+        f"Threshold {m.threshold:.3f} chosen on the development season; the hold-out is untouched.", "",
+        "Out-of-fold PR-AUC on the training season: "
+        + ", ".join(f"{k.replace('oof_pr_auc_', '')} {v:.3f}" for k, v in m.oof_scores.items() if k.startswith("oof_pr"))
+        + f" ({m.oof_scores['oof_rows']} rows).", "",
+        md_table(rep),
+        "Physics constraints: the GNN is not monotonic, so the stack can break a constraint LightGBM keeps. "
+        "Cell-days that moved the wrong way when one constrained feature was raised (sampled days): "
+        + ", ".join(f"`{k}` {v}" for k, v in viol.items())]) + "\n", encoding="utf8")
+    print(f"stack: weights {weights}; dropped {m.meta.dropped}; OOF {m.oof_scores}; violations {viol} -> {out.name}")
+    print(rep.to_string(index=False))
+    return rep
+
+
 def step_baseline(exp: ExperimentConfig, start: date, end: date, hazard: str = "flood") -> pd.DataFrame:
     """Stage A rule baseline (§8): fit thresholds on train, score on development (§9.4).
     Writes the thresholds to artifacts/ and a short report to reports/."""
@@ -914,7 +976,7 @@ def summarise(df: pd.DataFrame, out: Path) -> None:
 def main(argv: "List[str] | None" = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["grid", "weather", "features", "terrain", "rainfall", "audit", "rebuild", "built", "heatobs", "table",
-                                      "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm", "graph", "gnn"])
+                                      "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm", "graph", "gnn", "stack"])
     ap.add_argument("--start", type=date.fromisoformat)
     ap.add_argument("--end", type=date.fromisoformat)
     ap.add_argument("--include-holdout", action="store_true")
@@ -959,6 +1021,8 @@ def main(argv: "List[str] | None" = None) -> None:
         ap.error("--start and --end are required, with end >= start")
     if args.step == "weather":
         step_weather(exp, args.start, args.end)
+    elif args.step == "stack":
+        step_stack(exp, args.start, args.end, args.hazard)
     elif args.step == "gnn":
         step_gnn(exp, args.start, args.end, args.hazard)
     elif args.step == "lgbm":

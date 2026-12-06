@@ -80,7 +80,10 @@ def _cv(X: pd.DataFrame, y: np.ndarray, blocks: pd.Series, monotone: Sequence[in
     return {c: float(np.mean(v)) for c, v in scores.items() if v}
 
 
-def fit(train: pd.DataFrame, hazard: str = "flood", feature_set: str = "all") -> LGBMModel:
+def fit(train: pd.DataFrame, hazard: str = "flood", feature_set: str = "all",
+        params: Optional[Dict] = None) -> LGBMModel:
+    """`params` skips the cross-validation and uses the given tree settings (the stack refits the
+    model on each time fold with the settings chosen once on the full training season)."""
     if (train.split != "train").any():
         raise ValueError("the model is fitted on the training split only")
     known = train[train.label.notna()]
@@ -92,9 +95,11 @@ def fit(train: pd.DataFrame, hazard: str = "flood", feature_set: str = "all") ->
     X = known[feats].astype(float)
     mono = monotone_vector(feats, hazard)
     pos_weight = float((y == 0).sum() / y.sum())
-    cv = _cv(X, y, known.cv_block, mono, pos_weight)
+    cv = {} if params is not None else _cv(X, y, known.cv_block, mono, pos_weight)
     notes = []
-    if cv:
+    if params is not None:
+        best = tuple(params[k] for k in GRID)
+    elif cv:
         best = max(cv, key=cv.get)
     else:
         best = tuple(v[0] for v in GRID.values())
