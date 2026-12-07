@@ -289,6 +289,7 @@ class Client:
 
     def get(self, url: str, allow_404: bool = False) -> Optional[str]:
         last: Optional[Exception] = None
+        auth_resets = 0
         for attempt in range(self.retries):
             if attempt:
                 time.sleep(self.backoff[min(attempt - 1, len(self.backoff) - 1)])
@@ -306,6 +307,13 @@ class Client:
                     "(Applications > Authorized Apps > Approve More Applications), then run again"
                 )
             if r.status_code in (401, 403) or urlparse(r.url).hostname == AUTH_HOST:
+                # Earthdata sessions expire (first seen after about an hour of downloading on
+                # 2026-12-06): start a fresh session and sign in again before giving up.
+                if auth_resets < 2:
+                    auth_resets += 1
+                    self._local.s = None
+                    last = requests.HTTPError(f"{r.status_code}: login session refused, signing in again")
+                    continue
                 raise EarthdataError(
                     "Earthdata login failed: set EARTHDATA_USERNAME/EARTHDATA_PASSWORD in ground/.env "
                     "and approve the 'NASA GESDISC DATA ARCHIVE' application in your Earthdata profile"

@@ -194,3 +194,45 @@ def test_a_day_nasa_has_not_published_is_never_cached(tmp_path):
         imerg.fetch_day(client, "imerg-final", DAY, SLAB, tmp_path, tmp_path / "m.jsonl")
     assert not list(tmp_path.rglob("*.json")) and not (tmp_path / "m.jsonl").exists()
 
+
+
+class _Resp:
+    def __init__(self, status, text="", url="https://opendap.earthdata.nasa.gov/x"):
+        self.status_code, self.text, self.url, self.history = status, text, url, []
+
+    def raise_for_status(self):
+        pass
+
+
+def test_an_expired_login_session_is_renewed_not_fatal():
+    client = imerg.Client(("u", "p"), backoff=(0,))
+    replies = iter([_Resp(401), _Resp(200, CLOUD_ASCII)])
+    sessions = []
+
+    class S:
+        def get(self, url, timeout):
+            return next(replies)
+
+    def new_session():
+        s = getattr(client._local, "s", None)
+        if s is None:
+            s = S()
+            sessions.append(s)
+            client._local.s = s
+        return s
+
+    client._session = new_session
+    assert client.get("https://opendap.earthdata.nasa.gov/x") == CLOUD_ASCII
+    assert len(sessions) == 2                        # a fresh session after the 401
+
+
+def test_a_login_that_keeps_failing_still_stops_with_a_clear_message():
+    client = imerg.Client(("u", "p"), backoff=(0,))
+
+    class S:
+        def get(self, url, timeout):
+            return _Resp(401)
+
+    client._session = lambda: S()
+    with pytest.raises(imerg.EarthdataError, match="login failed"):
+        client.get("https://opendap.earthdata.nasa.gov/x")
