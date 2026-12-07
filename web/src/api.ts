@@ -1,0 +1,140 @@
+// Typed client for the GROUND API (backend/Ground.Api). Every response is { meta, data }.
+
+export interface Meta {
+  issueTime: string | null;
+  windowStart: string | null;
+  windowEnd: string | null;
+  modelVersion: string | null;
+  dataFreshness: Record<string, { age_hours?: number; status?: string; note?: string }> | null;
+  lastSuccessfulRun: string | null;
+  experimental: boolean;
+  notice: string;
+}
+
+export interface Envelope<T> {
+  meta: Meta;
+  data: T;
+}
+
+export interface Driver {
+  feature: string;
+  text: string;
+  contribution: number;
+}
+
+export type Level = "Warning" | "Watch" | "No alert" | "Insufficient data";
+
+export interface Prediction {
+  predictionId: number;
+  cellId: string;
+  issueTime: string;
+  windowStart: string;
+  windowEnd: string;
+  modelVersion: string;
+  score: number;
+  probability: number | null;
+  conformalSet: number[] | null;
+  emptySet: boolean;
+  category: string;
+  level: Level;
+  dataFreshness: Record<string, { age_hours?: number; status?: string }>;
+  drivers: Driver[];
+}
+
+export interface Warning {
+  warningId: string;
+  cellId: string;
+  status: "draft" | "active" | "expired" | "cancelled";
+  severity: "yellow" | "amber" | "red";
+  probability: number | null;
+  conformalSet: number[] | null;
+  reason: string;
+  replacesWarningId: string | null;
+  issuedAt: string | null;
+  expiresAt: string;
+  reviewedBy: string | null;
+  updatedAt: string;
+  modelVersion: string;
+}
+
+export interface WarningEvent {
+  eventId: number;
+  fromStatus: string | null;
+  toStatus: string;
+  actor: string;
+  reason: string;
+  at: string;
+}
+
+export interface Label {
+  labelId: number;
+  cellId: string;
+  windowStart: string;
+  windowEnd: string;
+  value: number | null;
+  negativeBasis: string | null;
+  method: string;
+  protocolVersion: string;
+}
+
+export interface User {
+  username: string;
+  role: "operator" | "reviewer";
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(`/api${path}`, {
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    ...init,
+  });
+  if (!r.ok) {
+    let msg = r.statusText;
+    try {
+      const body = await r.json();
+      msg = body.error ?? msg;
+    } catch {
+      /* no body */
+    }
+    throw new ApiError(r.status, msg);
+  }
+  return r.status === 204 ? (undefined as T) : r.json();
+}
+
+export const api = {
+  me: () => call<User>("/auth/me"),
+  login: (username: string, password: string) =>
+    call<User>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),
+  logout: () => call<void>("/auth/logout", { method: "POST" }),
+  predictions: () => call<Envelope<Prediction[]>>("/predictions"),
+  history: (cellId: string) => call<Envelope<Prediction[]>>(`/cells/${cellId}/predictions`),
+  warnings: (status?: string) => call<Envelope<Warning[]>>(`/warnings${status ? `?status=${status}` : ""}`),
+  events: (id: string) => call<Envelope<WarningEvent[]>>(`/warnings/${id}/events`),
+  activate: (id: string, reason: string) =>
+    call<Envelope<Warning>>(`/warnings/${id}/activate`, { method: "POST", body: JSON.stringify({ reason }) }),
+  cancel: (id: string, reason: string) =>
+    call<Envelope<Warning>>(`/warnings/${id}/cancel`, { method: "POST", body: JSON.stringify({ reason }) }),
+  reviewQueue: () => call<Envelope<Label[]>>("/labels/review-queue"),
+  review: (id: number, label: number | null, negativeBasis: string | null, rationale: string) =>
+    call<Envelope<Label>>(`/labels/${id}/review`, {
+      method: "POST",
+      body: JSON.stringify({ label, negativeBasis, rationale }),
+    }),
+};
+
+export const lagos = (iso: string | null) =>
+  iso
+    ? new Date(iso).toLocaleString("en-GB", {
+        timeZone: "Africa/Lagos",
+        day: "2-digit",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      }) + " (Lagos)"
+    : "–";
