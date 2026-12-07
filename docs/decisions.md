@@ -25,6 +25,7 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 | D-018 | SHAP explanations for warnings | proposed |
 | D-019 | API, dashboard and the run-file contract | proposed |
 | D-020 | Reviewed multilingual message templates | proposed; texts are drafts awaiting fluent-speaker review |
+| D-021 | Daily prediction job | proposed |
 
 ---
 
@@ -194,4 +195,14 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 - **Comprehension (RQ5):** tests with residents are recorded per text (tested, understood, notes); the dashboard flags fewer than 5.
 - **Drafts:** all 24 texts were drafted on 2026-12-06 and are **awaiting review**. The Yoruba drafts in particular (wording and tone marks) need fluent reviewers before any use; colour words (ofeefee, ọsàn, pupa) and "Ìṣọ́ra" for "watch" are proposals.
 - **Where:** `backend/Ground.Api/Domain/Messages.cs`, endpoints `/templates`, `/templates/{id}/{lang}/review`, `/templates/{id}/{lang}/comprehension`, `/warnings/{id}/messages`; tables `review.template_approvals`, `review.comprehension_tests`; dashboard tab "Messages". 9 tests.
+
+## D-021 Daily prediction job — proposed (2026-12-06)
+- **Context:** handbook §11.1; Chapter 3.10 sequence diagram (scheduler → forecasts → prediction engine → warnings).
+- **Steps (`pipeline predict`, `predict/run.py`):** fetch the day's forecasts with the training `available_at` rule (§2.1 rule 4), IMERG Early when the model uses antecedent rain, build features and the model-table row for every cell, predict with the active model (`predict.model`, default the stack), calibrate and apply the conformal sets, attach the top-3 SHAP drivers, write `run_<issue>_<model>.json` and `summary_<issue>_<model>.json`. The C# API imports the run file (D-019).
+- **Required sources** come from the features the model uses (`required_sources`): forecast always, IMERG Early only for a model trained with `ante_rain_*`.
+- **Freshness:** age of each source's newest input at issue time; `predict.max_age_hours` forecast 36 h, IMERG Early 12 h. A stale or missing required source makes every cell `insufficient_data`; a failed download is recorded in the summary, not fatal.
+- **Fail safe:** a cell with incomplete required inputs is `insufficient_data` (no set, no probability, no drivers, no draft). The rule is asserted in code and tested; an end-to-end check (Python run file → C# import) drafted a warning only for the complete high cell, not for an incomplete cell scored 0.99.
+- **Without conformal files** every usable cell is `review`: no firm category until calibration exists.
+- **Model version** = model name + feature version + first 8 hex of the model file's SHA-256, so a retrained model never collides with old predictions.
+- **Hold-out:** building features for a hold-out day needs the hold-out unlock, as everywhere else.
 

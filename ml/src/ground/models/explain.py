@@ -118,3 +118,16 @@ def global_importance(contrib: pd.DataFrame) -> pd.DataFrame:
     imp = contrib[feats].abs().mean().sort_values(ascending=False)
     return pd.DataFrame({"feature": imp.index, "group": [group.get(f, "gnn") for f in imp.index],
                          "mean_abs_log_odds": imp.to_numpy()})
+
+
+def driver_lists(contrib: pd.DataFrame, df: pd.DataFrame, k: int = 3) -> pd.Series:
+    """Structured drivers per row for the run file: [{feature, text, contribution}], strongest first,
+    only factors pushing towards impact."""
+    feats = [c for c in contrib.columns if c != "expected_value"]
+    out = []
+    for i in contrib.index:
+        row = contrib.loc[i, feats]
+        top = row[row > 0].sort_values(ascending=False).head(k)
+        out.append([{"feature": f, "text": phrase(f, df.loc[i, f] if f in df else None),
+                     "contribution": round(float(v), 3)} for f, v in top.items()])
+    return pd.Series(out, index=contrib.index)

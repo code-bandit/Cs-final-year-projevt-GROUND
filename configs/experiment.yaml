@@ -99,4 +99,11 @@ evaluation:
 
 conformal: { alpha: 0.10, class_conditional: true }                 # D-007
 
+predict:                                                             # §11.1 daily job
+  model: stack                    # artifacts/<model>_flood_all_<feature version>.joblib + its conformal file
+  max_age_hours:                  # a source older than this at issue time makes cells insufficient_data
+    forecast: 36                  # day-2 values used late in the window are up to ~23 h old by rule
+    imerg-early: 12               # nominal latency 4 h
+  output_dir: ml/data/export/runs
+
 warnings: { create_drafts: true, require_human_review: true, public_notifications_enabled: false }

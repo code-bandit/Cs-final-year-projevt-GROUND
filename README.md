@@ -35,6 +35,7 @@ Milestone 0–1 foundation:
 | Splits and hold-out lock (`evaluation/splits.py`) | Done |
 | No-hindsight checks (`evaluation/checks.py`) | §9.2 checks 1–7 |
 | C# API (`backend/`) | ASP.NET Core 8 + EF Core: PostgreSQL in production (schema `infra/db/init.sql`), SQLite for local development and tests; warning lifecycle (§11.2) with audit log; cookie sign-in with operator and reviewer roles; imports the Python run file (D-019) |
+| Daily prediction job (`predict/run.py`, step `predict`) | §11.1: builds the day's inputs with the training rules, checks freshness per required source, predicts with the active model and its conformal sets, attaches SHAP drivers, writes the run file the API imports; incomplete or stale inputs give `insufficient_data`, never `high` (D-021). Needs a trained model |
 | Message templates (`configs/message_templates.csv`, `Domain/Messages.cs`) | §11.4: flood and heat × yellow/amber/red warning + uncertain watch × English, Nigerian Pidgin, Yoruba (24 drafts); usable only after two different reviewers approve the exact text; comprehension tests recorded for RQ5 (D-020) |
 | Review dashboard (`web/`) | React (Create React App): map of H3 cells and sortable table, drivers, history, warnings with activate/cancel and audit history, review queue; "experimental" banner, window, model version and freshness on every screen |
 
@@ -109,4 +110,17 @@ Development sign-ins: `operator` / `operator-dev` and `reviewer` / `reviewer-dev
 **DEMO DATA, NOT A MODEL** on every screen. A real run file from the prediction job is loaded with
 `dotnet run -- import <run.json>`. Tests: `cd backend && dotnet test`. After a schema change, delete
 `backend/Ground.Api/ground-dev.db` (development data is rebuilt from the demo file at start-up).
+
+## Daily run (once a model is trained)
+
+```bash
+cd ml && python -m ground.pipeline predict --start 2026-12-07 --end 2026-12-07
+cd ../backend/Ground.Api && dotnet run -- import ../../ml/data/export/runs/run_2026120712_stack.json
+```
+
+Scheduled at the issue time, for example with cron (13:05 Lagos = 12:05 UTC):
+
+```
+5 12 * * *  cd /path/to/ground/ml && .venv/bin/python -m ground.pipeline predict --start $(date -u +\%F) --end $(date -u +\%F) && cd ../backend/Ground.Api && dotnet run -- import ../../ml/data/export/runs/run_$(date -u +\%Y\%m\%d)12_stack.json
+```
 

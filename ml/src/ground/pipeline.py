@@ -19,6 +19,7 @@
   python -m ground.pipeline conformal --start 2024-01-01 --end 2025-12-31 [--model stack]   calibration + sets
   python -m ground.pipeline explain  --start 2024-01-01 --end 2025-12-31 [--model stack]   SHAP drivers per alert
   python -m ground.pipeline dashboard-demo --start 2024-01-01 --end 2025-12-31   demo run file for the dashboard
+  python -m ground.pipeline predict  --start 2026-12-07 --end 2026-12-07   daily job: run file for the API
   python -m ground.pipeline built    [--date 2024-01-01]  OSM built environment (default: config snapshot)
   python -m ground.pipeline audit    [--no-checksums]     -> reports/data_audit.md
   python -m ground.pipeline rebuild  [--offline]          every step above, train + development only
@@ -1116,6 +1117,65 @@ def step_dashboard_demo(exp: ExperimentConfig, start: date, end: date, n_labels:
     return out
 
 
+def step_predict(exp: ExperimentConfig, day: date, model_name: "str | None" = None,
+                 include_holdout: bool = False) -> Path:
+    """Daily prediction job (§11.1) for the issue time on `day`: build that day's inputs with the same
+    rules as training, predict with the active model, write the run file for the API."""
+    import joblib
+
+    from ground.models import explain
+    from ground.predict import run as job
+
+    pcfg = exp.raw["predict"]
+    model_name = model_name or pcfg["model"]
+    art_dir = ROOT.parent / "artifacts"
+    art = art_dir / f"{model_name}_flood_all_{FEATURE_VERSION}.joblib"
+    if not art.exists():
+        raise SystemExit(f"no {art.name}: train the {model_name} model first (needs labels, Milestones 2-5)")
+    model = joblib.load(art)
+    conf_path = art_dir / f"conformal_{model_name}_flood_{FEATURE_VERSION}.joblib"
+    bundle = joblib.load(conf_path) if conf_path.exists() else None
+    features = getattr(model, "features", None) or model.lgbm.features
+    required = job.required_sources(list(features))
+    version = job.model_version(art, model_name, FEATURE_VERSION)
+    issue = issue_times(day, day, exp.issue_hour_utc)[0]
+    print(f"predict: {issue:%Y-%m-%d %H:%M} UTC with {version}; required sources {required}; "
+          f"conformal {'yes' if bundle else 'no (every usable cell is review)'}")
+
+    errors: List[str] = []
+    step_weather(exp, day, day)
+    ante_at = None
+    if "imerg-early" in required:
+        try:
+            step_rainfall(exp, day, day, exp.feature_rain_product)
+            obs = load_rainfall(exp, exp.feature_rain_product, issue - pd.Timedelta(days=4), issue)
+            lat = pd.Timedelta(hours=4)
+            ante_at = (obs[obs.obs_end <= issue - lat].obs_end.max() + lat) if len(obs) else None
+        except (SystemExit, Exception) as e:                # a failed source makes cells insufficient, never high
+            errors.append(f"imerg-early: {e}")
+    step_features(exp, day, day, include_holdout)
+    table = step_table(exp, day, day)
+    rows = table[table.issue_time == issue]
+    fresh = job.freshness(rows, issue, pcfg["max_age_hours"], required, ante_at)
+    drivers = None
+    if model_name in ("stack", "lgbm"):
+        contrib = explain.stack_contributions(model, rows) if model_name == "stack" else explain.lgbm_contributions(model, rows)
+        drivers = explain.driver_lists(contrib, rows)
+    preds = job.predict_day(rows, model, bundle, fresh, drivers)
+    cells = list(pd.read_parquet(CELLS).cell_id)
+    payload = job.run_file(issue, exp.window_hours, version, FEATURE_VERSION, exp.grid_version, preds, fresh, cells)
+    out_dir = ROOT.parent / pcfg["output_dir"]
+    path = out_dir / f"run_{issue:%Y%m%d%H}_{model_name}.json"
+    job.write(path, payload)
+    summary = job.RunSummary(issue.isoformat(), version, len(preds), preds.risk_category.value_counts().to_dict(),
+                             {k: v.as_dict() for k, v in fresh.items()}, errors)
+    job.write(out_dir / f"summary_{issue:%Y%m%d%H}_{model_name}.json", summary.__dict__)
+    print(f"  {len(preds)} cells: {summary.categories}; freshness "
+          + ", ".join(f"{k} {v.status}" for k, v in fresh.items()) + (f"; errors {errors}" if errors else ""))
+    print(f"  run file -> {path}\n  load it: cd backend/Ground.Api && dotnet run -- import {path}")
+    return path
+
+
 def step_baseline(exp: ExperimentConfig, start: date, end: date, hazard: str = "flood") -> pd.DataFrame:
     """Stage A rule baseline (§8): fit thresholds on train, score on development (§9.4).
     Writes the thresholds to artifacts/ and a short report to reports/."""
@@ -1174,7 +1234,7 @@ def summarise(df: pd.DataFrame, out: Path) -> None:
 def main(argv: "List[str] | None" = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["grid", "weather", "features", "terrain", "rainfall", "audit", "rebuild", "built", "heatobs", "table",
-                                      "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm", "graph", "gnn", "stack", "conformal", "explain", "dashboard-demo"])
+                                      "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm", "graph", "gnn", "stack", "conformal", "explain", "dashboard-demo", "predict"])
     ap.add_argument("--start", type=date.fromisoformat)
     ap.add_argument("--end", type=date.fromisoformat)
     ap.add_argument("--include-holdout", action="store_true")
@@ -1221,6 +1281,8 @@ def main(argv: "List[str] | None" = None) -> None:
         ap.error("--start and --end are required, with end >= start")
     if args.step == "weather":
         step_weather(exp, args.start, args.end)
+    elif args.step == "predict":
+        step_predict(exp, args.date or args.start, args.model if args.model != "stack" else None, args.include_holdout)
     elif args.step == "dashboard-demo":
         step_dashboard_demo(exp, args.start, args.end)
     elif args.step == "explain":
