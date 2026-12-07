@@ -70,6 +70,14 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 
 ## D-007 Conformal — proposed
 - **Decision:** α = 0.10, class-conditional. A class needs ≥ 9 calibration examples; below that its coverage is "not estimable".
+- **Implementation (2026-12-06, `models/calibrate.py`, `models/conformal.py`, step `conformal`):**
+  - Calibration on the development season: none, Platt or isotonic, chosen by Brier score **cross-validated over 4 time folds** (in-sample Brier would always pick isotonic).
+  - Conformal thresholds from **out-of-fold** calibrated probabilities, so they don't come from the data the calibrator learned; the deployed calibrator is refitted on the whole development season. This is a practical approximation of a separate calibration set, chosen because the development season is short.
+  - Score 1 − P(true class); q̂ per class = ⌈(n + 1)(1 − α)⌉-th smallest score; fewer than 9 cases → infinite q̂ and "not estimable".
+  - Sets → warning levels (Chapter 3.5): {impact} Warning, {both} Watch, {no impact} No alert; an empty set is shown as Watch and its rate reported.
+  - Reported (RQ4): Brier and ECE before and after, reliability table, coverage per class with exact (Clopper–Pearson) 95% intervals, mean set size, empty-set rate, counts of each level. Development figures are by construction close to target; the real test is the hold-out.
+  - Labels: protocol labels until each class has 9 reviewed development cases; every report says which.
+  - Tested: over 200 simulated draws, mean per-class coverage on fresh data ≥ 0.895 at α = 0.10.
 
 ## D-008 Phase 1 exclusions — proposed
 - GNN, embeddings, advisor, push alerts, heat, mobile app, active learning (handbook §0).

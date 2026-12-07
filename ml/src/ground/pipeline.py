@@ -16,6 +16,7 @@
   python -m ground.pipeline graph                     drainage + road edges between cells (stored inputs)
   python -m ground.pipeline gnn      --start 2024-01-01 --end 2025-12-31   GNN, weather vs all
   python -m ground.pipeline stack    --start 2024-01-01 --end 2025-12-31   LightGBM + GNN, meta-learner on OOF
+  python -m ground.pipeline conformal --start 2024-01-01 --end 2025-12-31 [--model stack]   calibration + sets
   python -m ground.pipeline built    [--date 2024-01-01]  OSM built environment (default: config snapshot)
   python -m ground.pipeline audit    [--no-checksums]     -> reports/data_audit.md
   python -m ground.pipeline rebuild  [--offline]          every step above, train + development only
@@ -918,6 +919,72 @@ def step_stack(exp: ExperimentConfig, start: date, end: date, hazard: str = "flo
     return rep
 
 
+def step_conformal(exp: ExperimentConfig, start: date, end: date, hazard: str = "flood",
+                   model_name: str = "stack") -> pd.DataFrame:
+    """Calibration + class-conditional conformal sets on the development season (§8 Stage C; Ch. 3.5)."""
+    import json
+
+    import joblib
+
+    from ground.evaluation import metrics
+    from ground.ingest.audit import md_table
+    from ground.models import calibrate, conformal
+
+    alpha = float(exp.raw["conformal"]["alpha"])
+    art = ROOT.parent / "artifacts" / f"{model_name}_{hazard}_all_{FEATURE_VERSION}.joblib"
+    if not art.exists():
+        raise SystemExit(f"no {art.name}; run the {model_name} step first")
+    model = joblib.load(art)
+    dev = model_frame(exp, start, end, hazard)
+    dev = dev[dev.split == "development"]
+    known = dev[dev.label.notna()]
+    print(f"conformal ({model_name}, {hazard}) development {metrics.counts(dev.label)}")
+    y = known.label.astype(int).to_numpy()
+    if len(y) == 0:
+        raise SystemExit("no known development labels: calibration needs them (Milestone 0-2)")
+    p_raw = model.predict_proba(dev)[dev.label.notna().to_numpy()]
+    days = list(known.issue_time)
+    if y.min() == y.max():
+        method, cv = "none", {}
+        print("  development labels have one class only: no calibration fitted")
+    else:
+        method, cv = calibrate.choose_method(p_raw, y, days)
+    p_oof = calibrate.cross_fit(p_raw, y, days, method)
+    cp = conformal.MondrianConformal(alpha).fit(p_oof, y)
+    cal = calibrate.Calibrator(method).fit(p_raw, y) if method != "none" else calibrate.Calibrator("none")
+
+    cov = conformal.coverage(cp, p_oof, y)
+    levels = cp.levels(p_oof).value_counts().reindex(list(conformal.LEVELS), fill_value=0)
+    summary = pd.DataFrame([
+        {"probabilities": "uncalibrated", "brier": metrics.brier(y, p_raw), "ece": metrics.ece(y, p_raw)},
+        {"probabilities": f"calibrated ({method}, out-of-fold)", "brier": metrics.brier(y, p_oof),
+         "ece": metrics.ece(y, p_oof)}])
+    stem = f"conformal_{model_name}_{hazard}_{FEATURE_VERSION}"
+    joblib.dump({"calibrator": cal, "conformal": cp}, art.parent / f"{stem}.joblib")
+    (art.parent / f"{stem}.json").write_text(json.dumps({
+        "model": model_name, "method": method, "cv_brier": cv, "alpha": alpha, "q": cp.q, "n": cp.n,
+        "estimable": {c: cp.estimable(c) for c in (0, 1)}, "feature_version": FEATURE_VERSION}, indent=2, default=str))
+    out = REPORTS / f"conformal_{model_name}_{hazard}.md"
+    out.write_text("\n".join([
+        f"# Calibration and conformal sets: {model_name}, {hazard}", "",
+        f"Development season, protocol labels ({metrics.counts(dev.label)}). Headline coverage must later use "
+        "reviewed labels once each class has at least "
+        f"{conformal.min_count(alpha)} reviewed cases (§8); until then these figures refer to protocol labels.", "",
+        "Calibration method chosen by Brier score cross-validated over time folds of the development season: "
+        + (", ".join(f"{k} {v:.4f}" for k, v in cv.items()) or "not fitted (one class)") + f" → **{method}**.", "",
+        md_table(summary),
+        f"Class-conditional conformal at α = {alpha:g}: q̂(impact) = {cp.q[1]:.4f} from {cp.n[1]} cases, "
+        f"q̂(no impact) = {cp.q[0]:.4f} from {cp.n[0]} cases. These are the development-season figures; "
+        "the test of coverage is the hold-out.", "",
+        md_table(cov, ["coverage", "ci_low", "ci_high", "target"]),
+        f"Mean set size {cov.attrs['mean_set_size']:.2f}; empty-set rate {cov.attrs['empty_set_rate']:.1%}.", "",
+        "Warning levels on the development season: " + ", ".join(f"{k} {v}" for k, v in levels.items()) + ".", "",
+        "Reliability (calibrated, out-of-fold):", "", md_table(metrics.reliability(y, p_oof))]) + "\n", encoding="utf8")
+    print(summary.to_string(index=False)); print(cov.to_string(index=False))
+    print(f"  method {method}; q̂ {cp.q}; levels {levels.to_dict()} -> {out.name}")
+    return cov
+
+
 def step_baseline(exp: ExperimentConfig, start: date, end: date, hazard: str = "flood") -> pd.DataFrame:
     """Stage A rule baseline (§8): fit thresholds on train, score on development (§9.4).
     Writes the thresholds to artifacts/ and a short report to reports/."""
@@ -976,13 +1043,15 @@ def summarise(df: pd.DataFrame, out: Path) -> None:
 def main(argv: "List[str] | None" = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["grid", "weather", "features", "terrain", "rainfall", "audit", "rebuild", "built", "heatobs", "table",
-                                      "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm", "graph", "gnn", "stack"])
+                                      "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm", "graph", "gnn", "stack", "conformal"])
     ap.add_argument("--start", type=date.fromisoformat)
     ap.add_argument("--end", type=date.fromisoformat)
     ap.add_argument("--include-holdout", action="store_true")
     ap.add_argument("--dem", help="DEM product for the terrain step (default: config dem_product)")
     ap.add_argument("--product", help="IMERG product for the rainfall step (default: config feature_product)")
     ap.add_argument("--date", type=date.fromisoformat, help="built: OSM snapshot date (default: config)")
+    ap.add_argument("--model", default="stack", choices=["stack", "lgbm", "logreg", "gnn"],
+                    help="conformal: which saved model to calibrate")
     ap.add_argument("--hazard", default="flood", choices=["flood", "heat"], help="baseline: which hazard")
     ap.add_argument("--n", type=int, default=300, help="review-sample: items to review (§6.5 aims for 300+)")
     ap.add_argument("--reviewers", nargs="+", help="review-sample: two reviewer codes (initials)")
@@ -1021,6 +1090,8 @@ def main(argv: "List[str] | None" = None) -> None:
         ap.error("--start and --end are required, with end >= start")
     if args.step == "weather":
         step_weather(exp, args.start, args.end)
+    elif args.step == "conformal":
+        step_conformal(exp, args.start, args.end, args.hazard, args.model)
     elif args.step == "stack":
         step_stack(exp, args.start, args.end, args.hazard)
     elif args.step == "gnn":

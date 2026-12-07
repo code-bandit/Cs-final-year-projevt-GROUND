@@ -71,3 +71,25 @@ def evaluate(label: pd.Series, yhat: pd.Series, score: Optional[pd.Series] = Non
         out["pr_auc"] = average_precision(y, np.asarray(score, float)[known])
         out["pr_auc_over_prevalence"] = _div(out["pr_auc"], out["prevalence"])
     return out
+
+
+def reliability(y, p, bins: int = 10) -> pd.DataFrame:
+    """Equal-width probability bins: count, mean predicted, observed frequency (RQ4 reliability diagram)."""
+    y, p = np.asarray(y, float), np.asarray(p, float)
+    edges = np.linspace(0, 1, bins + 1)
+    idx = np.clip(np.digitize(p, edges[1:-1]), 0, bins - 1)
+    rows = []
+    for b in range(bins):
+        m = idx == b
+        rows.append({"bin": f"{edges[b]:.1f}–{edges[b + 1]:.1f}", "count": int(m.sum()),
+                     "mean_predicted": float(p[m].mean()) if m.any() else float("nan"),
+                     "observed": float(y[m].mean()) if m.any() else float("nan")})
+    return pd.DataFrame(rows)
+
+
+def ece(y, p, bins: int = 10) -> float:
+    """Expected calibration error: bin-size-weighted gap between predicted and observed (Guo et al., 2017)."""
+    r = reliability(y, p, bins)
+    r = r[r["count"] > 0]
+    n = r["count"].sum()
+    return float((r["count"] / n * (r.mean_predicted - r.observed).abs()).sum()) if n else float("nan")
