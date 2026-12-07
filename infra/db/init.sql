@@ -49,8 +49,19 @@ CREATE TABLE core.predictions (
   empty_set BOOLEAN NOT NULL DEFAULT false,
   risk_category TEXT NOT NULL CHECK (risk_category IN ('low','review','high','insufficient_data')),
   data_freshness JSONB NOT NULL,                           -- per-source age and status
+  drivers JSONB NOT NULL DEFAULT '[]',                     -- top SHAP drivers shown with the prediction (D-018)
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (cell_id, issue_time, model_version)
+);
+
+CREATE TABLE core.prediction_runs (                        -- one row per import of a daily run (§11.1)
+  run_id BIGSERIAL PRIMARY KEY,
+  issue_time TIMESTAMPTZ NOT NULL,
+  model_version TEXT NOT NULL, feature_version TEXT NOT NULL,
+  started_at TIMESTAMPTZ NOT NULL, finished_at TIMESTAMPTZ,
+  status TEXT NOT NULL CHECK (status IN ('running','succeeded','failed')),
+  rows INTEGER NOT NULL DEFAULT 0,
+  freshness JSONB NOT NULL DEFAULT '{}'
 );
 
 CREATE TABLE labels.evidence (
@@ -102,6 +113,12 @@ CREATE TABLE review.warning_events (            -- audit log of every transition
   from_status TEXT, to_status TEXT NOT NULL,
   actor TEXT NOT NULL, reason TEXT NOT NULL,
   at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE review.users (                               -- dashboard sign-in (cookie auth, two roles)
+  username TEXT PRIMARY KEY,
+  role TEXT NOT NULL CHECK (role IN ('operator','reviewer')),
+  password_hash TEXT NOT NULL                              -- ASP.NET Core Identity PasswordHasher (PBKDF2)
 );
 
 CREATE INDEX ON core.cells USING GIST (geom);

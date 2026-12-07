@@ -1,0 +1,187 @@
+using System.Security.Claims;
+using System.Text.Json;
+using Ground.Api.Data;
+using Ground.Api.Domain;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
+namespace Ground.Api.Api;
+
+public static class Roles
+{
+    public const string Operator = "operator", Reviewer = "reviewer";
+}
+
+public record LoginRequest(string Username, string Password);
+public record ReasonRequest(string Reason);
+public record ReviewRequest(short? Label, string? NegativeBasis, string Rationale);
+
+/// <summary>Every response carries issue time, window, model version and data freshness (§11.3).</summary>
+public record Meta(DateTimeOffset? IssueTime, DateTimeOffset? WindowStart, DateTimeOffset? WindowEnd,
+                   string? ModelVersion, JsonElement? DataFreshness, DateTimeOffset? LastSuccessfulRun,
+                   bool Experimental, string Notice);
+
+public record Envelope<T>(Meta Meta, T Data);
+
+public static class Endpoints
+{
+    const string Notice = "Experimental research output. Not a public warning; nothing is sent to the public.";
+    static readonly string[] Bases = { "dry_window", "sar_no_new_water", "reviewer_confirmed" };
+
+    static async Task<Meta> MetaFor(GroundDb db, DateTimeOffset? issueTime = null)
+    {
+        var run = await db.Runs.Where(r => r.Status == "succeeded")
+            .OrderByDescending(r => r.IssueTime).FirstOrDefaultAsync();
+        var t = issueTime ?? run?.IssueTime;
+        var p = t is null ? null : await db.Predictions.Where(x => x.IssueTime == t).FirstOrDefaultAsync();
+        JsonElement? fresh = run is null ? null : JsonDocument.Parse(run.Freshness).RootElement.Clone();
+        return new Meta(t, p?.WindowStart, p?.WindowEnd, p?.ModelVersion ?? run?.ModelVersion, fresh,
+                        run?.FinishedAt, true, Notice);
+    }
+
+    static object PredictionDto(Prediction p) => new
+    {
+        p.PredictionId, p.CellId, p.IssueTime, p.WindowStart, p.WindowEnd, p.ModelVersion, p.FeatureVersion,
+        p.Score, p.Probability, ConformalSet = p.ConformalSet, p.EmptySet,
+        Category = p.RiskCategory,
+        Level = p.RiskCategory switch
+        {
+            "high" => "Warning", "review" => "Watch", "low" => "No alert", _ => "Insufficient data",
+        },
+        DataFreshness = JsonDocument.Parse(p.DataFreshness).RootElement,
+        Drivers = JsonDocument.Parse(p.Drivers).RootElement,
+    };
+
+    public static void Map(WebApplication app)
+    {
+        // ---------------------------------------------------------------- auth
+        app.MapPost("/auth/login", async (LoginRequest req, GroundDb db, HttpContext http) =>
+        {
+            var u = await db.Users.FindAsync(req.Username);
+            var hasher = new PasswordHasher<AppUser>();
+            if (u is null || hasher.VerifyHashedPassword(u, u.PasswordHash, req.Password) == PasswordVerificationResult.Failed)
+                return Results.Unauthorized();
+            var id = new ClaimsIdentity(new[] { new Claim(ClaimTypes.Name, u.Username), new Claim(ClaimTypes.Role, u.Role) },
+                                        CookieAuthenticationDefaults.AuthenticationScheme);
+            await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(id));
+            return Results.Ok(new { u.Username, u.Role });
+        });
+        app.MapPost("/auth/logout", async (HttpContext http) =>
+        {
+            await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return Results.NoContent();
+        });
+        app.MapGet("/auth/me", (ClaimsPrincipal user) => user.Identity?.IsAuthenticated == true
+            ? Results.Ok(new { Username = user.Identity.Name, Role = user.FindFirstValue(ClaimTypes.Role) })
+            : Results.Unauthorized());
+
+        // ---------------------------------------------------------------- read
+        app.MapGet("/health", async (GroundDb db) =>
+            Results.Ok(new Envelope<object>(await MetaFor(db), new { Status = "ok", Database = await db.Database.CanConnectAsync() })));
+
+        app.MapGet("/metadata", async (GroundDb db) =>
+        {
+            var runs = await db.Runs.OrderByDescending(r => r.StartedAt).Take(5).ToListAsync();
+            return Results.Ok(new Envelope<object>(await MetaFor(db), new
+            {
+                Runs = runs.Select(r => new { r.IssueTime, r.ModelVersion, r.FeatureVersion, r.Status, r.Rows, r.FinishedAt }),
+                Cells = await db.Cells.CountAsync(),
+            }));
+        }).RequireAuthorization();
+
+        app.MapGet("/predictions", async (DateTimeOffset? issue_time, GroundDb db) =>
+        {
+            var meta = await MetaFor(db, issue_time);
+            if (meta.IssueTime is null)
+                return Results.Ok(new Envelope<object[]>(meta, Array.Empty<object>()));
+            var rows = await db.Predictions.Where(p => p.IssueTime == meta.IssueTime).ToListAsync();
+            return Results.Ok(new Envelope<IEnumerable<object>>(meta, rows.OrderByDescending(p => p.Score).Select(PredictionDto)));
+        }).RequireAuthorization();
+
+        app.MapGet("/cells/{cellId}/predictions", async (string cellId, GroundDb db) =>
+        {
+            var rows = await db.Predictions.Where(p => p.CellId == cellId).ToListAsync();
+            return Results.Ok(new Envelope<IEnumerable<object>>(await MetaFor(db),
+                rows.OrderByDescending(p => p.IssueTime).Take(60).Select(PredictionDto)));
+        }).RequireAuthorization();
+
+        app.MapGet("/warnings", async (string? status, GroundDb db) =>
+        {
+            var q = db.Warnings.AsQueryable();
+            if (!string.IsNullOrEmpty(status))
+                q = q.Where(w => w.Status == status);
+            var rows = await q.ToListAsync();
+            return Results.Ok(new Envelope<IEnumerable<Warning>>(await MetaFor(db), rows.OrderByDescending(w => w.UpdatedAt)));
+        }).RequireAuthorization();
+
+        app.MapGet("/warnings/{id:guid}/events", async (Guid id, GroundDb db) =>
+        {
+            var rows = await db.WarningEvents.Where(e => e.WarningId == id).ToListAsync();
+            return Results.Ok(new Envelope<IEnumerable<WarningEvent>>(await MetaFor(db), rows.OrderBy(e => e.At).ThenBy(e => e.EventId)));
+        }).RequireAuthorization();
+
+        // ---------------------------------------------------------------- operator
+        app.MapPost("/warnings/{id:guid}/activate", async (Guid id, ReasonRequest req, WarningService svc, GroundDb db, ClaimsPrincipal user) =>
+            await Transition(() => svc.Activate(id, user.Identity!.Name!, req.Reason), db))
+            .RequireAuthorization(p => p.RequireRole(Roles.Operator));
+
+        app.MapPost("/warnings/{id:guid}/cancel", async (Guid id, ReasonRequest req, WarningService svc, GroundDb db, ClaimsPrincipal user) =>
+            await Transition(() => svc.Cancel(id, user.Identity!.Name!, req.Reason), db))
+            .RequireAuthorization(p => p.RequireRole(Roles.Operator));
+
+        // ---------------------------------------------------------------- reviewer
+        app.MapGet("/labels/review-queue", async (GroundDb db) =>
+        {
+            var reviewed = db.Labels.Where(l => l.Method == "reviewed");
+            var queue = await db.Labels
+                .Where(l => l.Method != "reviewed" &&
+                            !reviewed.Any(r => r.CellId == l.CellId && r.WindowStart == l.WindowStart && r.Hazard == l.Hazard))
+                .ToListAsync();
+            return Results.Ok(new Envelope<IEnumerable<Label>>(await MetaFor(db),
+                queue.OrderByDescending(l => l.Value.HasValue).ThenByDescending(l => l.WindowStart).Take(200)));
+        }).RequireAuthorization(p => p.RequireRole(Roles.Reviewer));
+
+        app.MapPost("/labels/{id:long}/review", async (long id, ReviewRequest req, GroundDb db, ClaimsPrincipal user, TimeProvider clock) =>
+        {
+            var src = await db.Labels.FindAsync(id);
+            if (src is null)
+                return Results.NotFound();
+            if (req.Label is not (null or 0 or 1))
+                return Results.BadRequest(new { error = "label must be 1, 0 or null (unknown)" });
+            if (req.Label == 0 && !Bases.Contains(req.NegativeBasis))
+                return Results.BadRequest(new { error = "a 0 needs a negative basis: " + string.Join(", ", Bases) });
+            if (string.IsNullOrWhiteSpace(req.Rationale))
+                return Results.BadRequest(new { error = "a one-line rationale is required" });
+            var exists = await db.Labels.AnyAsync(l => l.CellId == src.CellId && l.WindowStart == src.WindowStart &&
+                                                      l.Hazard == src.Hazard && l.Method == "reviewed" &&
+                                                      l.ProtocolVersion == src.ProtocolVersion);
+            if (exists)
+                return Results.Conflict(new { error = "this cell-window has already been reviewed" });
+            var r = new Label
+            {
+                CellId = src.CellId, WindowStart = src.WindowStart, WindowEnd = src.WindowEnd, Hazard = src.Hazard,
+                Value = req.Label, NegativeBasis = req.Label == 0 ? req.NegativeBasis : null, Method = "reviewed",
+                EvidenceIds = src.EvidenceIds, ProtocolVersion = src.ProtocolVersion,
+                ReviewerCode = user.Identity!.Name, ReviewedAt = clock.GetUtcNow(), Rationale = req.Rationale,
+            };
+            db.Labels.Add(r);
+            await db.SaveChangesAsync();
+            return Results.Ok(new Envelope<Label>(await MetaFor(db), r));
+        }).RequireAuthorization(p => p.RequireRole(Roles.Reviewer));
+    }
+
+    static async Task<IResult> Transition(Func<Task<Warning>> act, GroundDb db)
+    {
+        try
+        {
+            var w = await act();
+            return Results.Ok(new Envelope<Warning>(await MetaFor(db), w));
+        }
+        catch (LifecycleException e)
+        {
+            return Results.Json(new { error = e.Message }, statusCode: e.Status);
+        }
+    }
+}
