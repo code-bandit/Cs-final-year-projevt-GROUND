@@ -22,6 +22,7 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 | D-015 | Built-environment proxy from dated OpenStreetMap | proposed |
 | D-016 | Heat: forecast inputs, wet-bulb formula and label source | proposed |
 | D-017 | GNN graph and implementation | proposed |
+| D-018 | SHAP explanations for warnings | proposed |
 
 ---
 
@@ -163,4 +164,12 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 - **Evidence it works (tests):** on a synthetic chain where a cell floods only when the cell upstream gets heavy rain, the GNN reaches PR-AUC > 0.9 while the same model without edges stays near prevalence.
 - **Revisit if:** a surveyed drainage network becomes available (better drainage edges than the DEM), or the city-wide grid makes the graph large enough to justify a framework.
 - **Stacking (`models/stack.py`, step `stack`):** p = sigmoid(c0 + c1·logit(p_LightGBM) + c2·logit(p_GNN)), a class-weighted logistic regression fitted on **out-of-fold** predictions: 5 blocks of consecutive training days, each predicted by base models fitted without it and without the 3 days either side (neighbouring days share weather). Time folds, not spatial ones, because the GNN needs every cell of a day together. A base model with a negative weight is dropped and the meta-learner refitted. Base models for deployment are fitted on the full training season; LightGBM's tree settings come from its own spatial CV and are reused in every fold. The stack can break a constraint where LightGBM alone cannot; the count on sampled development days is in every stack report. Synthetic test (flooding from a cell's own rain or its upstream neighbour's): development PR-AUC LightGBM 0.68, GNN 0.997, stack 0.998.
+
+## D-018 SHAP explanations for warnings — proposed (2026-12-06)
+- **Context:** Chapter 3.5: SHAP values for every Warning and Watch, stored with the warning and passed to the advisor.
+- **LightGBM:** exact TreeSHAP computed by LightGBM itself (`pred_contrib`), in log-odds; no extra package. Contributions plus the expected value equal the raw score (tested).
+- **Stack:** its log-odds are c0 + c1·logit(p_LightGBM) + c2·logit(p_GNN), so per-feature contributions are c1 × TreeSHAP and the GNN adds one term, c2 × (its log-odds − its training-season mean), shown as "water and traffic from neighbouring cells". The split is exact (tested) except where a base probability is within 10⁻⁶ of 0 or 1. The GNN term is not split into features: what it captures is the neighbourhood, and saying so is more honest than an approximate per-feature split.
+- **Scale:** drivers are ranked in log-odds before calibration; calibration is monotonic, so the ranking doesn't change, but the numbers are not probability points (each report says so).
+- **Wording:** each driver is a sentence with its value and unit (e.g. "forecast rain 34 mm in the next 24 hours", "low-lying ground: 62% of the cell within 1 m of drainage"); only factors pushing towards impact are listed for an alert.
+- **Stored:** `explanations_<model>_<hazard>_<feature version>.parquet` (probabilities, level, drivers, all contributions); report `reports/explain_<model>_<hazard>.md` with the mean |SHAP| ranking and the highest-risk alerts.
 

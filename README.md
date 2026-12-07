@@ -30,6 +30,7 @@ Milestone 0–1 foundation:
 | GNN (`models/gnn.py`, `spatial/graph.py`) | Chapter 3.4: cells as nodes; drainage edges from DEM flow directions (weighted by catchment area crossing) and road edges from the dated OSM snapshot; a relational GCN in NumPy with gradients checked against finite differences; class-weighted, early stopping on the last fifth of train (D-017). Waits for labels |
 | Stacked model (`models/stack.py`) | Chapter 3.4: LightGBM + GNN combined on the log-odds scale by a logistic meta-learner trained on out-of-fold predictions from 5 time folds of the training season (3-day buffers); a base model with a negative weight is dropped; constraint breaks by the combined model are counted and reported. Waits for labels |
 | Calibration and conformal (`models/calibrate.py`, `models/conformal.py`) | §8 Stage C, Chapter 3.5: none / Platt / isotonic chosen by Brier cross-validated over time folds of the development season; class-conditional (Mondrian) conformal at α = 0.10 on out-of-fold calibrated probabilities, with the minimum-count rule; sets → Warning / Watch / No alert; ECE, reliability, per-class coverage with exact intervals, set size, empty-set rate (RQ4). Waits for labels |
+| SHAP explanations (`models/explain.py`) | Chapter 3.5: exact TreeSHAP from LightGBM (no extra package); for the stack an exact log-odds split into per-feature contributions plus one "neighbouring cells (GNN)" term; top drivers of every Warning and Watch in plain language with values and units (D-018). Waits for labels |
 | Label review tools (`labels/review.py`) | Protocol labels for every cell-window, label counts per split, stratified blind review sheets, Cohen's κ, adjudication and the reviewed set (§6.5); guide in `docs/review_guide.md` |
 | Splits and hold-out lock (`evaluation/splits.py`) | Done |
 | No-hindsight checks (`evaluation/checks.py`) | §9.2 checks 1–7 |
@@ -83,6 +84,7 @@ python -m ground.pipeline graph                # cell graph: drainage + road edg
 python -m ground.pipeline gnn --start 2024-01-01 --end 2025-12-31        # GNN -> reports/gnn_flood_*.md
 python -m ground.pipeline stack --start 2024-01-01 --end 2025-12-31      # stacked model -> reports/stack_flood_all.md
 python -m ground.pipeline conformal --start 2024-01-01 --end 2025-12-31  # calibration + conformal sets -> reports/conformal_stack_flood.md
+python -m ground.pipeline explain --start 2024-01-01 --end 2025-12-31    # SHAP drivers -> reports/explain_stack_flood.md
 python -m ground.pipeline audit                # rewrites reports/data_audit.md (about a minute)
 ```
 

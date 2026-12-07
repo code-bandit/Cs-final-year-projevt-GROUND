@@ -17,6 +17,7 @@
   python -m ground.pipeline gnn      --start 2024-01-01 --end 2025-12-31   GNN, weather vs all
   python -m ground.pipeline stack    --start 2024-01-01 --end 2025-12-31   LightGBM + GNN, meta-learner on OOF
   python -m ground.pipeline conformal --start 2024-01-01 --end 2025-12-31 [--model stack]   calibration + sets
+  python -m ground.pipeline explain  --start 2024-01-01 --end 2025-12-31 [--model stack]   SHAP drivers per alert
   python -m ground.pipeline built    [--date 2024-01-01]  OSM built environment (default: config snapshot)
   python -m ground.pipeline audit    [--no-checksums]     -> reports/data_audit.md
   python -m ground.pipeline rebuild  [--offline]          every step above, train + development only
@@ -31,6 +32,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
 
+import numpy as np
 import pandas as pd
 
 from ground.config import ExperimentConfig, load_experiment, load_study_area
@@ -985,6 +987,65 @@ def step_conformal(exp: ExperimentConfig, start: date, end: date, hazard: str = 
     return cov
 
 
+def step_explain(exp: ExperimentConfig, start: date, end: date, hazard: str = "flood",
+                 model_name: str = "stack") -> pd.DataFrame:
+    """SHAP drivers for every Warning and Watch on the development season (Chapter 3.5)."""
+    import joblib
+
+    from ground.ingest.audit import md_table
+    from ground.models import explain
+
+    if model_name not in ("stack", "lgbm"):
+        raise SystemExit("explanations are for the stack or LightGBM")
+    art_dir = ROOT.parent / "artifacts"
+    art = art_dir / f"{model_name}_{hazard}_all_{FEATURE_VERSION}.joblib"
+    if not art.exists():
+        raise SystemExit(f"no {art.name}; run the {model_name} step first")
+    model = joblib.load(art)
+    df = model_frame(exp, start, end, hazard)
+    train, dev = df[df.split == "train"], df[df.split == "development"]
+    if model_name == "stack":
+        center = float(np.mean(explain._logit(model.gnn.predict_proba(train)))) if "gnn" in model.meta.bases else None
+        contrib = explain.stack_contributions(model, dev, center)
+    else:
+        contrib = explain.lgbm_contributions(model, dev)
+    p = model.predict_proba(dev)
+    conf_art = art_dir / f"conformal_{model_name}_{hazard}_{FEATURE_VERSION}.joblib"
+    if conf_art.exists():
+        cc = joblib.load(conf_art)
+        p_cal = cc["calibrator"].transform(p)
+        level = cc["conformal"].levels(p_cal).to_numpy()
+        how = "conformal sets on calibrated probabilities"
+    else:
+        p_cal = p
+        level = np.where(p >= getattr(model, "threshold", 0.5), "Warning", "No alert")
+        how = "the development threshold (no conformal artifact yet: run the conformal step)"
+    out = dev[["cell_id", "issue_time", "window_start", "window_end"]].copy()
+    out["p"], out["p_calibrated"], out["level"] = p, p_cal, level
+    alert = out.level.isin(["Warning", "Watch"])
+    out["drivers"] = ""
+    if alert.any():
+        out.loc[alert, "drivers"] = explain.top_drivers(contrib[alert.to_numpy()], dev[alert.to_numpy()]).to_numpy()
+    out = pd.concat([out, contrib.add_prefix("shap_")], axis=1)
+    path = DATA / "processed" / f"explanations_{model_name}_{hazard}_{FEATURE_VERSION}.parquet"
+    out.to_parquet(path, index=False)
+    imp = explain.global_importance(contrib)
+    examples = out[alert].sort_values("p_calibrated", ascending=False).head(5)
+    rep = REPORTS / f"explain_{model_name}_{hazard}.md"
+    rep.write_text("\n".join([
+        f"# Why warnings were issued: {model_name}, {hazard}", "",
+        f"Development season; levels from {how}. Contributions are SHAP values in log-odds "
+        "(TreeSHAP from LightGBM" + (", scaled by the meta-learner, plus one term for what the GNN adds from "
+        "neighbouring cells" if model_name == "stack" else "") + "); they add up exactly to the model's "
+        "log-odds before calibration.", "",
+        "Levels: " + ", ".join(f"{k} {v}" for k, v in out.level.value_counts().items()) + ".", "",
+        "Average impact per feature (mean |SHAP|):", "", md_table(imp),
+        "Highest-risk alerts and their main drivers:", "",
+        md_table(examples[["cell_id", "issue_time", "p_calibrated", "level", "drivers"]])]) + "\n", encoding="utf8")
+    print(f"explain ({model_name}): {int(alert.sum())} alerts explained -> {path.name}, {rep.name}")
+    return out
+
+
 def step_baseline(exp: ExperimentConfig, start: date, end: date, hazard: str = "flood") -> pd.DataFrame:
     """Stage A rule baseline (§8): fit thresholds on train, score on development (§9.4).
     Writes the thresholds to artifacts/ and a short report to reports/."""
@@ -1043,7 +1104,7 @@ def summarise(df: pd.DataFrame, out: Path) -> None:
 def main(argv: "List[str] | None" = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["grid", "weather", "features", "terrain", "rainfall", "audit", "rebuild", "built", "heatobs", "table",
-                                      "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm", "graph", "gnn", "stack", "conformal"])
+                                      "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm", "graph", "gnn", "stack", "conformal", "explain"])
     ap.add_argument("--start", type=date.fromisoformat)
     ap.add_argument("--end", type=date.fromisoformat)
     ap.add_argument("--include-holdout", action="store_true")
@@ -1090,6 +1151,8 @@ def main(argv: "List[str] | None" = None) -> None:
         ap.error("--start and --end are required, with end >= start")
     if args.step == "weather":
         step_weather(exp, args.start, args.end)
+    elif args.step == "explain":
+        step_explain(exp, args.start, args.end, args.hazard, args.model)
     elif args.step == "conformal":
         step_conformal(exp, args.start, args.end, args.hazard, args.model)
     elif args.step == "stack":
