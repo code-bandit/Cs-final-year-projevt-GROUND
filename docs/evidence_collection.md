@@ -13,6 +13,50 @@ The loader checks every row and tells you what to fix.
 
 Collect for **2024-01-19 to 2025-07-31** (training period) first. Do **not** look for hold-out evidence (April–October 2026) until the label protocol is frozen (§6, D-005).
 
+## Where to start: the wettest days
+
+Floods are reported on the days it rained hard, so search those days first. From `ml/`:
+
+```bash
+python -m ground.pipeline evidence-leads --start 2024-01-01 --end 2025-12-31
+```
+
+This writes `ml/data/review/evidence_leads.csv`: the rainiest 24-hour windows of the training period
+(IMERG Final, averaged over the pilot), wettest first, each with a dated Google News search link.
+Split the list between collectors and fill `checked_by` and `reports_found` (write `0` when you searched
+and found nothing; that is useful too). Rain only says where to look: it is never evidence of flooding.
+
+Known events to start with (found by search, **not yet read or verified**; the news sites block
+automated reading, so a person must open each link):
+
+| Event | Leads | What to check |
+|---|---|---|
+| Wed 3 Jul 2024, about 9 h of rain from early morning (window 2 Jul 13:00, 68 mm pilot mean) | [allAfrica / Vanguard](https://allafrica.com/stories/202407040080.html), [Vanguard aftermath](https://www.vanguardngr.com/2024/07/aftermath-of-heavy-rain-chaos-lamentations-as-flood-grounds-lagos/), [Vanguard video](https://www.vanguardngr.com/2024/07/videos-lagos-roads-homes-flooded-after-downpour/), [TheCable](https://www.thecable.ng/lagos-heavy-flooding-caused-by-rising-lagoon-level/), [SaharaReporters](https://saharareporters.com/2024/07/04/lagos-govt-apologises-residents-severe-flooding-blames-it-nature-rather-poor-planning) | The Commissioner for the Environment named Iyana-Oworo, which is just outside the pilot grid; a party statement named Yaba and Ikorodu Road (a political claim: `low` unless an independent source agrees). Look for street-level detail inside the pilot. |
+| Fri 25 to Sat 26 Oct 2024 (70 mm, the wettest window) | none found yet | Search the leads link. |
+| Sat 22 to Sun 23 Feb 2025 (63 mm) | none found yet | Unusual for February; search the leads link. |
+
+Don't record 2026 events (hold-out) even if a search shows them.
+
+## Finding coordinates
+
+Look places up in the pilot's OpenStreetMap data instead of a web map:
+
+```bash
+python -m ground.pipeline place "Herbert Macaulay Way" --near "Yaba bus stop"
+python -m ground.pipeline place "Ilaje Bariga"
+```
+
+It prints matching streets, bus stops, landmarks and neighbourhoods with `lat`, `lon`, the cell and a
+suggested `location_precision`. A street crosses several cells: use `--near` with a second place from
+the report to pick the stretch. If the report gives only a large area ("parts of Yaba"), use `district`.
+
+## Check and load
+
+```bash
+python -m ground.pipeline evidence      # checks every sheet in ml/data/raw/evidence/
+python -m ground.pipeline labels --start 2024-01-01 --end 2025-12-31
+```
+
 ## Where to look
 
 - Lagos State Emergency Management Agency (LASEMA) and NEMA situation reports and press releases.

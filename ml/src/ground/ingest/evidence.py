@@ -97,6 +97,29 @@ def check(df: pd.DataFrame, cells: Sequence[str], resolution: int, period: Tuple
     return pd.DataFrame(out), problems
 
 
+def leads(labels: pd.DataFrame, n: int = 30, min_mm: float = 20.0) -> pd.DataFrame:
+    """The rainiest windows (pilot mean of observed IMERG Final rain), as a checklist of dates to
+    search for flood reports. A window starting at 13:00 on day D mostly covers the night and
+    morning of D+1, which is when reports appear, so both dates are given.
+
+    This only says where to look. Rain is never evidence of flooding (§6.2)."""
+    w = (labels.groupby("window_start").observed_rain_mm.agg(pilot_mean_mm="mean", wettest_cell_mm="max",
+                                                             cells_observed="count")
+         .dropna().query("pilot_mean_mm >= @min_mm").sort_values("pilot_mean_mm", ascending=False).head(n))
+    out = w.reset_index()
+    local = pd.to_datetime(out.window_start).dt.tz_convert("Africa/Lagos")
+    out["window_lagos"] = local.dt.strftime("%a %d %b %Y 13:00") + " to " + (local + pd.Timedelta(days=1)).dt.strftime("%a %d %b 13:00")
+    out["search_dates"] = local.dt.strftime("%d %b %Y") + ", " + (local + pd.Timedelta(days=1)).dt.strftime("%d %b %Y")
+    d0, d1 = local.dt.strftime("%m/%d/%Y"), (local + pd.Timedelta(days=2)).dt.strftime("%m/%d/%Y")
+    out["news_search"] = ("https://www.google.com/search?tbm=nws&q=Lagos+flood+Yaba+OR+Bariga+OR+Akoka+OR+%22Ebute+Metta%22"
+                          "+OR+Shomolu&tbs=cdr:1,cd_min:" + d0 + ",cd_max:" + d1)
+    out["checked_by"], out["reports_found"], out["notes"] = "", "", ""
+    for c in ("pilot_mean_mm", "wettest_cell_mm"):
+        out[c] = out[c].round(1)
+    return out[["window_lagos", "search_dates", "pilot_mean_mm", "wettest_cell_mm", "cells_observed",
+                "news_search", "checked_by", "reports_found", "notes"]]
+
+
 def main(argv: "List[str] | None" = None) -> None:
     from ground.config import load_experiment
     from ground.evaluation.splits import bounds

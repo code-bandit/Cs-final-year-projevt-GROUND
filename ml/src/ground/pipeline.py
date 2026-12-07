@@ -32,7 +32,7 @@ import argparse
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Dict, List, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -1231,10 +1231,86 @@ def summarise(df: pd.DataFrame, out: Path) -> None:
               f"complete heat windows {(df.miss_heat_hours == 0).mean():.1%}")
 
 
+def gazetteer_path() -> Path:
+    return DATA / "interim" / "gazetteer.parquet"
+
+
+def step_gazetteer(exp: ExperimentConfig, offline: bool = False) -> pd.DataFrame:
+    """Named streets, stops, landmarks and neighbourhoods in the pilot, from OSM (for evidence locations)."""
+    from ground.ingest import osm, places
+
+    path = gazetteer_path()
+    if path.exists():
+        return pd.read_parquet(path)
+    snap = date.fromisoformat(str(exp.raw["built"]["snapshot_date"]))
+    els = osm_elements(exp, snap, offline)
+    cells = pd.read_parquet(CELLS)
+    b = float(exp.raw["built"]["bbox_buffer_deg"])
+    bbox = (cells.centroid_lat.min() - b, cells.centroid_lon.min() - b,
+            cells.centroid_lat.max() + b, cells.centroid_lon.max() + b)
+    try:
+        pois = osm.elements(osm.fetch(places.query(snap, bbox), DATA / "raw" / "osm", DATA / "raw" / "manifest.jsonl",
+                                      offline, waits=(30, 60)))
+        complete = True
+    except (RuntimeError, SystemExit) as e:
+        print(f"  neighbourhoods, bus stops and landmarks not available ({e}); streets only for now")
+        pois, complete = [], False
+    g = places.gazetteer(els["roads"], pois, cells.cell_id.tolist(), exp.h3_resolution)
+    if complete:                       # a streets-only gazetteer is rebuilt next time, when Overpass may answer
+        path.parent.mkdir(parents=True, exist_ok=True)
+        g.to_parquet(path, index=False)
+    print(f"gazetteer: {len(g):,} entries ({g.kind.value_counts().to_dict()}) -> {path}")
+    return g
+
+
+def step_place(exp: ExperimentConfig, name: str, near: Optional[str]) -> None:
+    """Print candidate coordinates for a place named in a flood report."""
+    from ground.ingest import places
+
+    g = step_gazetteer(exp)
+    hits = places.lookup(g, name, near)
+    if hits.empty:
+        print(f"no match for {name!r} in the pilot area. Try a shorter or different spelling, or place it "
+              "by hand on a map (and check it is inside the pilot grid).")
+        return
+    cols = ["name", "kind", "precision", "lat", "lon", "cell_id", "score"] + (["near_km"] if "near_km" in hits else [])
+    out = hits[cols].assign(lat=hits.lat.round(5), lon=hits.lon.round(5), score=hits.score.round(2))
+    print(out.to_string(index=False))
+    if (hits.kind == "street").sum() > 1 and not near:
+        print("\nThis street crosses several cells. Add --near \"<bus stop, junction or area in the report>\" "
+              "to pick the stretch, or record the point as `district` if the report doesn't say where.")
+
+
+def step_evidence_leads(exp: ExperimentConfig, start: date, end: date, n: int) -> Path:
+    """Checklist of the rainiest training windows to search for flood reports."""
+    from ground.ingest import evidence
+
+    labels = pd.read_parquet(labels_path(exp, start, end))
+    out = evidence.leads(labels[labels.split == "train"], n)
+    path = DATA / "review" / "evidence_leads.csv"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    out.to_csv(path, index=False)
+    print(f"{len(out)} windows to search (training period, wettest first) -> {path}")
+    print(out[["window_lagos", "pilot_mean_mm", "wettest_cell_mm"]].head(10).to_string(index=False))
+    return path
+
+
+def step_evidence() -> None:
+    sheets = sorted((DATA / "raw" / "evidence").glob("*.csv"))
+    if not sheets:
+        raise SystemExit("no sheets in ml/data/raw/evidence/ (copy ml/data_templates/evidence_template.csv)")
+    from ground.ingest import evidence
+
+    evidence.main([str(p) for p in sheets])
+
+
 def main(argv: "List[str] | None" = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["grid", "weather", "features", "terrain", "rainfall", "audit", "rebuild", "built", "heatobs", "table",
-                                      "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm", "graph", "gnn", "stack", "conformal", "explain", "dashboard-demo", "predict"])
+                                      "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm", "graph", "gnn", "stack", "conformal", "explain", "dashboard-demo", "predict",
+                                      "gazetteer", "place", "evidence", "evidence-leads"])
+    ap.add_argument("query", nargs="?", help="place: the place name as written in the report")
+    ap.add_argument("--near", help="place: a second place from the report, to pick the stretch of a long street")
     ap.add_argument("--start", type=date.fromisoformat)
     ap.add_argument("--end", type=date.fromisoformat)
     ap.add_argument("--include-holdout", action="store_true")
@@ -1254,6 +1330,17 @@ def main(argv: "List[str] | None" = None) -> None:
     args = ap.parse_args(argv)
     exp = load_experiment(CONFIGS / "experiment.yaml")
 
+    if args.step == "gazetteer":
+        step_gazetteer(exp, args.offline)
+        return
+    if args.step == "place":
+        if not args.query:
+            ap.error('give the place name, e.g. place "Herbert Macaulay Way"')
+        step_place(exp, args.query, args.near)
+        return
+    if args.step == "evidence":
+        step_evidence()
+        return
     if args.step == "grid":
         step_grid(exp)
         return
@@ -1299,6 +1386,8 @@ def main(argv: "List[str] | None" = None) -> None:
         step_logreg(exp, args.start, args.end, args.hazard)
     elif args.step == "baseline":
         step_baseline(exp, args.start, args.end, args.hazard)
+    elif args.step == "evidence-leads":
+        step_evidence_leads(exp, args.start, args.end, args.n if args.n != 300 else 40)
     elif args.step == "labels":
         step_labels(exp, args.start, args.end)
     elif args.step == "review-sample":
