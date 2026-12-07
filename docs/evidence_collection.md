@@ -57,12 +57,34 @@ python -m ground.pipeline evidence      # checks every sheet in ml/data/raw/evid
 python -m ground.pipeline labels --start 2024-01-01 --end 2025-12-31
 ```
 
+## X and Threads posts
+
+Posts are leads, not evidence, until a person accepts them (D-022). From `ml/`:
+
+1. **Find posts.** With API access, put `X_BEARER_TOKEN` or `THREADS_ACCESS_TOKEN` in `ground/.env` and run
+   `python -m ground.pipeline social-search --platform x --start 2024-01-01 --end 2025-12-31`.
+   Without it, open the `x_search` links in `evidence_leads.csv` (signed in to X; they are already limited
+   to the dates and the pilot's place names) and copy each relevant post into a CSV with three columns:
+   `url`, `created_at` (as shown, with `+01:00`), `text`. Then run
+   `python -m ground.pipeline social-import --file <your csv>`.
+2. **Make candidates.** `python -m ground.pipeline social-candidates` writes `ml/data/review/social_candidates.csv`:
+   one row per post that mentions flooding and a pilot place, with the place, time and severity filled in as
+   suggestions, `quality` = `low`.
+3. **Check each one.** Open the link. Is it about flooding in this place at this time (not a repost of an old
+   photo)? Fix the place, coordinates, precision and severity if needed, then write `yes` or `no` in `accept`.
+   Raise `quality` only if the post itself shows clear proof (for example a photo of a street you can identify).
+4. **Load.** `python -m ground.pipeline social-accept` copies the `yes` rows (without the post text) into
+   `ml/data/raw/evidence/social_accepted.csv` and runs the checker. Re-running `social-candidates` keeps your marks.
+
+Never copy usernames, profile names, faces or phone numbers; the tools mask handles and phone numbers in the
+text, but check anything you type yourself.
+
 ## Where to look
 
 - Lagos State Emergency Management Agency (LASEMA) and NEMA situation reports and press releases.
 - Lagos State Ministry of the Environment / Drainage Services announcements.
 - News: Punch, Vanguard, Guardian Nigeria, Premium Times, Channels TV, TVC; search "flood" with Yaba, Akoka, Bariga, Ebute Metta, Makoko, Iwaya, Onike, Sabo, Abule-Ijesha, Igbobi, Shomolu, Pedro, Gbagada border, Herbert Macaulay Way, Murtala Muhammed Way, Ikorodu Road.
-- Public posts (X, Facebook, Nairaland) **only where the platform's terms allow**. Record the link, never usernames.
+- Public posts (X, Threads, Facebook, Nairaland) **only where the platform's terms allow**. Record the link, never usernames. For X and Threads, use the steps above.
 - University of Lagos (Akoka) campus notices about flooding.
 
 ## One row per report

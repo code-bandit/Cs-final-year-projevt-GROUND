@@ -206,3 +206,13 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 - **Model version** = model name + feature version + first 8 hex of the model file's SHA-256, so a retrained model never collides with old predictions.
 - **Hold-out:** building features for a hold-out day needs the hold-out unlock, as everywhere else.
 
+
+## D-022 X and Threads posts as candidate evidence — proposed (2026-12-07)
+- **Context:** the pre-data-defence slides name X and Threads as data sources. Posts are timely and local but unverified, and the news sites that carry verified reports block automated reading.
+- **Options:** (a) label directly from posts; (b) posts as candidates a person accepts or rejects; (c) leave social media out.
+- **Decision:** (b). `ingest/social.py` turns posts into rows in the evidence-sheet format with `quality=low`, a suggested place (gazetteer match: bus stop or landmark first, a street placed near a named neighbourhood, else the neighbourhood; a long street with no other hint is `district`), the post time as `event_start` (`hour` precision) and a severity hint from the wording. A collector marks `accept`; only accepted rows reach `ml/data/raw/evidence/`, without the post text. Under protocol v1 a single low-quality post never makes a positive on its own.
+- **Sources:** X API v2 full-archive search (paid tier; the free recent search reaches back only 7 days), Threads keyword search (a Meta app approved for `threads_keyword_search`), and posts copied by hand from X's own search page, which takes `since:`/`until:` for free (`x_search` links in `evidence_leads.csv`). Searches are limited to the wettest training windows (the evidence leads) plus 12 h, and to at most 500 posts per query and window, because X bills per post read.
+- **Privacy:** no usernames, author ids or profile fields are requested or stored; text is kept for the reviewer with @handles, phone numbers, e-mail addresses and links masked. Raw API pages are cached under `ml/data/raw/social/` (gitignored) and logged in the manifest.
+- **Hold-out:** searches and candidates stay inside the training period until the protocol is frozen.
+- **Trade-offs:** post time is when it was posted, not when flooding started; place names in posts are often vague, so many candidates will be `district` and give no cell. Keyword matching misses posts that name no place and posts in Yoruba that don't use the listed terms.
+- **Revisit if:** API access is granted (record which tier and its terms here), or reviewers find the suggested places or severities often wrong.

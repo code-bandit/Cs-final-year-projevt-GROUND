@@ -12,5 +12,5 @@ One row per source (handbook §5.1). "Verify" means not yet confirmed for the pi
 | OpenStreetMap | Built-up proxy; Phase 2 graph | Pilot: ~77k buildings mapped since mid-2024; drains sparse (D-015) | Vector | Dated snapshot 2026-03-31 via Overpass `[date:]` (2024-01-01 sensitivity) | ODbL | Overpass API (`ingest/osm.py`) | now |
 | Sentinel-1 GRD | Water-change labelling function | Global; 12-day revisit until S-1C (2025) | 10 m | Labels only | Free (Copernicus) | Earth Engine | MS5 |
 | Agency bulletins, news | Flood-impact evidence | Pilot area (verify sources) | Varies | Labels only | Check each source | Manual collection | now |
-| Public posts | Flood-impact evidence | Where platform terms allow | Varies | Labels only | Check terms | Manual / API if permitted | now |
+| Public posts (X, Threads) | Candidate flood-impact evidence (D-022) | X: paid API tier for 2024–2025; Threads: approved Meta app; manual copy from X search always | Minutes | Labels only, after a person accepts each | X Developer Agreement / Meta Platform Terms; no usernames stored | `social-search` (API) or `social-import` (manual) | now |
 | AlphaEarth embeddings | Phase 2 features | Global, annual | 10 m | Y−1, by publication date | Verify | Earth Engine | later |

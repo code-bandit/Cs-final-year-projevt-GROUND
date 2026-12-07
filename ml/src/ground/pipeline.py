@@ -29,6 +29,7 @@ Every step is idempotent: downloads are cached by query, outputs are overwritten
 from __future__ import annotations
 
 import argparse
+import os
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -1286,13 +1287,114 @@ def step_evidence_leads(exp: ExperimentConfig, start: date, end: date, n: int) -
     from ground.ingest import evidence
 
     labels = pd.read_parquet(labels_path(exp, start, end))
+    from ground.ingest import social
+
     out = evidence.leads(labels[labels.split == "train"], n)
+    # X's own search page takes dates for free; until: is exclusive, so it runs to the day after the window ends.
+    day = pd.to_datetime(out.search_dates.str.split(", ").str[0], format="%d %b %Y")
+    out.insert(out.columns.get_loc("news_search") + 1, "x_search",
+               [social.x_web_search(exp.raw["social"]["place_names"][:12], f"{d:%Y-%m-%d}",
+                                    f"{d + pd.Timedelta(days=2):%Y-%m-%d}") for d in day])
     path = DATA / "review" / "evidence_leads.csv"
     path.parent.mkdir(parents=True, exist_ok=True)
     out.to_csv(path, index=False)
     print(f"{len(out)} windows to search (training period, wettest first) -> {path}")
     print(out[["window_lagos", "pilot_mean_mm", "wettest_cell_mm"]].head(10).to_string(index=False))
     return path
+
+
+def social_paths() -> Dict[str, Path]:
+    d = DATA / "interim" / "social"
+    return {"x": d / "posts_x.parquet", "threads": d / "posts_threads.parquet", "manual": d / "posts_manual.parquet"}
+
+
+def step_social_search(exp: ExperimentConfig, platform: str, start: date, end: date, n: int) -> None:
+    """Search X or Threads in the wettest training windows (the evidence leads) for flood posts."""
+    from ground.evaluation.splits import bounds
+    from ground.ingest import evidence, imerg, social
+
+    cfg = exp.raw["social"]
+    env = imerg.read_dotenv(ROOT.parent / ".env")
+    var = {"x": "X_BEARER_TOKEN", "threads": "THREADS_ACCESS_TOKEN"}[platform]
+    token = os.environ.get(var) or env.get(var)
+    if not token:
+        raise SystemExit(f"no {var} in the environment or ground/.env. Without API access, collect posts by hand "
+                         "with the x_search links in evidence_leads.csv and load them with social-import.")
+    t0, t1 = bounds(exp.splits.train)                   # never the hold-out
+    labels = pd.read_parquet(labels_path(exp, start, end))
+    leads = evidence.leads(labels[labels.split == "train"], n)
+    rain = labels[labels.split == "train"].groupby("window_start").observed_rain_mm.mean().sort_values(ascending=False)
+    wins = [pd.Timestamp(w) for w in rain.index[:len(leads)]]
+    after = pd.Timedelta(hours=float(cfg["search_hours_after_window"]))
+    cache = social.Cache(DATA / "raw" / "social", DATA / "raw" / "manifest.jsonl")
+    posts = []
+    for w in wins:
+        a, b = max(w, t0), min(w + pd.Timedelta(hours=exp.window_hours) + after, t1)
+        if a >= b:
+            continue
+        if platform == "x":
+            for q in social.x_queries(cfg["place_names"]):
+                posts += social.search_x(token, q, a, b, cache, int(cfg["max_pages_per_query"]))
+        else:
+            for name in cfg["threads_place_names"]:
+                posts += social.search_threads(token, f"{name} flood", a, b, cache, int(cfg["max_pages_per_query"]))
+        print(f"  {w.tz_convert('Africa/Lagos'):%d %b %Y}: {len(posts)} posts so far")
+    allp = social.save_posts(posts, social_paths()[platform])
+    print(f"{platform}: {len(posts)} posts from {len(wins)} windows ({len(allp)} stored) -> run social-candidates")
+
+
+def step_social_import(path: Path) -> None:
+    """Load posts copied by hand (url, created_at, text)."""
+    from ground.ingest import social
+
+    posts, problems = social.read_manual(path)
+    for p in problems:
+        print("FIX:", p)
+    allp = social.save_posts(posts, social_paths()["manual"])
+    print(f"{len(posts)} posts read, {len(problems)} problems ({len(allp)} manual posts stored) -> run social-candidates")
+
+
+def candidates_path() -> Path:
+    return DATA / "review" / "social_candidates.csv"
+
+
+def step_social_candidates(exp: ExperimentConfig) -> Path:
+    """Turn stored posts into candidate evidence rows for review. Keeps earlier accept/reject marks."""
+    from ground.evaluation.splits import bounds
+    from ground.ingest import social
+
+    posts = [p for path in social_paths().values() for p in social.load_posts(path)]
+    if not posts:
+        raise SystemExit("no posts stored yet: run social-search or social-import first")
+    g = step_gazetteer(exp)
+    cand = social.candidates(posts, g, bounds(exp.splits.train))
+    path = candidates_path()
+    if path.exists():
+        old = pd.read_csv(path, dtype=str).fillna("")
+        marks = {(r.platform, r.post_id): r.accept for r in old.itertuples() if r.accept}
+        cand["accept"] = [marks.get((r.platform, str(r.post_id)), "") for r in cand.itertuples()]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    cand.to_csv(path, index=False)
+    print(f"{len(posts)} posts -> {len(cand)} candidates mentioning flooding and a pilot place -> {path}")
+    print("Open it, check each post (link, place, time, severity), write yes or no in `accept`, then run social-accept.")
+    return path
+
+
+def step_social_accept(exp: ExperimentConfig) -> None:
+    """Copy accepted candidates into the evidence sheets, without the post text, and check them."""
+    from ground.ingest import social
+
+    path = candidates_path()
+    if not path.exists():
+        raise SystemExit("no social_candidates.csv: run social-candidates first")
+    rows, problems = social.accepted(pd.read_csv(path, dtype=str))
+    for p in problems:
+        print("FIX:", p)
+    out = DATA / "raw" / "evidence" / "social_accepted.csv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    rows.to_csv(out, index=False)
+    print(f"{len(rows)} accepted rows -> {out}")
+    step_evidence()
 
 
 def step_evidence() -> None:
@@ -1308,7 +1410,10 @@ def main(argv: "List[str] | None" = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["grid", "weather", "features", "terrain", "rainfall", "audit", "rebuild", "built", "heatobs", "table",
                                       "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm", "graph", "gnn", "stack", "conformal", "explain", "dashboard-demo", "predict",
-                                      "gazetteer", "place", "evidence", "evidence-leads"])
+                                      "gazetteer", "place", "evidence", "evidence-leads",
+                                      "social-search", "social-import", "social-candidates", "social-accept"])
+    ap.add_argument("--platform", choices=["x", "threads"], help="social-search: which API")
+    ap.add_argument("--file", type=Path, help="social-import: CSV of posts copied by hand (url, created_at, text)")
     ap.add_argument("query", nargs="?", help="place: the place name as written in the report")
     ap.add_argument("--near", help="place: a second place from the report, to pick the stretch of a long street")
     ap.add_argument("--start", type=date.fromisoformat)
@@ -1337,6 +1442,17 @@ def main(argv: "List[str] | None" = None) -> None:
         if not args.query:
             ap.error('give the place name, e.g. place "Herbert Macaulay Way"')
         step_place(exp, args.query, args.near)
+        return
+    if args.step == "social-import":
+        if not args.file:
+            ap.error("--file is required")
+        step_social_import(args.file)
+        return
+    if args.step == "social-candidates":
+        step_social_candidates(exp)
+        return
+    if args.step == "social-accept":
+        step_social_accept(exp)
         return
     if args.step == "evidence":
         step_evidence()
@@ -1386,6 +1502,10 @@ def main(argv: "List[str] | None" = None) -> None:
         step_logreg(exp, args.start, args.end, args.hazard)
     elif args.step == "baseline":
         step_baseline(exp, args.start, args.end, args.hazard)
+    elif args.step == "social-search":
+        if not args.platform:
+            ap.error("--platform x or threads is required")
+        step_social_search(exp, args.platform, args.start, args.end, args.n if args.n != 300 else 40)
     elif args.step == "evidence-leads":
         step_evidence_leads(exp, args.start, args.end, args.n if args.n != 300 else 40)
     elif args.step == "labels":

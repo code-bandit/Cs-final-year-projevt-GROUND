@@ -69,6 +69,15 @@ features:
   exclude_label_evidence_reports: true
   yearly_imagery_lag_years: 1
 
+social:                                                              # D-022: posts are candidates, never labels
+  place_names: [Yaba, Akoka, Bariga, "Ebute Metta", "Ebute-Metta", Shomolu, Somolu, Onipanu, Jibowu, Fadeyi,
+                Iwaya, Makoko, Oyingbo, Iddo, Alagomeji, "Sabo Yaba", Onike, Igbobi, Pedro, Palmgrove,
+                "Ilaje Bariga", "Abule Ijesha", "Herbert Macaulay", "Murtala Muhammed Way", UNILAG, Ladilak,
+                Obanikoro]
+  threads_place_names: [Yaba, Akoka, Bariga, "Ebute Metta", Shomolu, Iwaya, Makoko, Oyingbo]   # one request each per window
+  max_pages_per_query: 5          # X bills per post read: at most 500 posts per query and window
+  search_hours_after_window: 12   # reports of a morning flood often come later that day
+
 labels:                                                              # D-003
   protocol_version: v1-draft
   label_model_fit_period: train
