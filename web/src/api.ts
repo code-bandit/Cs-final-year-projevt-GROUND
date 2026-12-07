@@ -138,3 +138,42 @@ export const lagos = (iso: string | null) =>
         minute: "2-digit",
       }) + " (Lagos)"
     : "–";
+
+export interface Template {
+  templateId: string;
+  hazard: string;
+  level: string;
+  severity: string;
+  uncertain: boolean;
+  language: "en" | "pcm" | "yo";
+  text: string;
+  textHash: string;
+}
+
+export interface TemplateStatus {
+  template: Template;
+  status: "approved" | "awaiting review" | "changes requested";
+  approvals: { reviewer: string; decision: string; comment: string; at: string }[];
+  tests: { tested: number; understood: number; notes: string; recordedBy: string; at: string }[];
+}
+
+export interface RenderedMessage {
+  language: string;
+  templateId: string;
+  status: string;
+  text: string | null;
+}
+
+export const LANGUAGE_NAME: Record<string, string> = { en: "English", pcm: "Nigerian Pidgin", yo: "Yoruba" };
+
+export const messagesApi = {
+  templates: () => call<Envelope<TemplateStatus[]>>("/templates"),
+  forWarning: (id: string) => call<Envelope<RenderedMessage[]>>(`/warnings/${id}/messages`),
+  review: (id: string, lang: string, decision: "approve" | "changes", comment: string) =>
+    call<unknown>(`/templates/${id}/${lang}/review`, { method: "POST", body: JSON.stringify({ decision, comment }) }),
+  comprehension: (id: string, lang: string, tested: number, understood: number, notes: string) =>
+    call<unknown>(`/templates/${id}/${lang}/comprehension`, {
+      method: "POST",
+      body: JSON.stringify({ tested, understood, notes }),
+    }),
+};

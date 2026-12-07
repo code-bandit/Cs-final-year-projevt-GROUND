@@ -47,3 +47,18 @@ python -m ground.pipeline review-check --batch <batch>
 ```
 
 It lists anything to fix, reports agreement (Cohen's κ), and writes `adjudication.csv` with only the disagreements. The third reviewer fills that in the same way; running `review-check` again merges it into the reviewed set.
+
+# Reviewing message templates (fluent speakers)
+
+**Who:** two fluent speakers per language (English, Nigerian Pidgin, Yoruba), signed in with the reviewer role.
+**Where:** the dashboard's **Messages** tab. The texts themselves are in `configs/message_templates.csv`.
+
+For each text in your language:
+
+1. Read it as a resident would. Is it clear, correct and natural? Are the tone marks right (Yoruba)?
+2. **Approve** if it is ready, or **Request changes** and say exactly what to change. A text is usable only after two different reviewers approve it.
+3. Changes are made in the CSV (one pull request per batch). Any edit voids the approvals on that text, so it is reviewed again.
+4. Watch texts are for uncertain forecasts: they must never sound like a firm prediction.
+
+**Comprehension tests (RQ5):** show the approved text to at least five residents who speak that language, ask what they would do, and record how many understood it correctly with **Record test**. Note anything that was misunderstood.
+

@@ -17,6 +17,8 @@ public static class Roles
 public record LoginRequest(string Username, string Password);
 public record ReasonRequest(string Reason);
 public record ReviewRequest(short? Label, string? NegativeBasis, string Rationale);
+public record TemplateReviewRequest(string Decision, string? Comment);
+public record ComprehensionRequest(int Tested, int Understood, string? Notes);
 
 /// <summary>Every response carries issue time, window, model version and data freshness (§11.3).</summary>
 public record Meta(DateTimeOffset? IssueTime, DateTimeOffset? WindowStart, DateTimeOffset? WindowEnd,
@@ -130,6 +132,40 @@ public static class Endpoints
         app.MapPost("/warnings/{id:guid}/cancel", async (Guid id, ReasonRequest req, WarningService svc, GroundDb db, ClaimsPrincipal user) =>
             await Transition(() => svc.Cancel(id, user.Identity!.Name!, req.Reason), db))
             .RequireAuthorization(p => p.RequireRole(Roles.Operator));
+
+        // ---------------------------------------------------------------- messages (§11.4)
+        app.MapGet("/templates", async (MessageService msgs, GroundDb db) =>
+            Results.Ok(new Envelope<List<TemplateStatus>>(await MetaFor(db), await msgs.Statuses())))
+            .RequireAuthorization();
+
+        app.MapGet("/warnings/{id:guid}/messages", async (Guid id, MessageService msgs, GroundDb db) =>
+        {
+            var w = await db.Warnings.FindAsync(id);
+            return w is null ? Results.NotFound()
+                : Results.Ok(new Envelope<List<RenderedMessage>>(await MetaFor(db), await msgs.ForWarning(w)));
+        }).RequireAuthorization();
+
+        app.MapPost("/templates/{templateId}/{language}/review",
+            async (string templateId, string language, TemplateReviewRequest req, MessageService msgs, GroundDb db, ClaimsPrincipal user) =>
+            {
+                try
+                {
+                    var a = await msgs.Review(templateId, language, user.Identity!.Name!, req.Decision, req.Comment ?? "");
+                    return Results.Ok(new Envelope<TemplateApproval>(await MetaFor(db), a));
+                }
+                catch (LifecycleException e) { return Results.Json(new { error = e.Message }, statusCode: e.Status); }
+            }).RequireAuthorization(p => p.RequireRole(Roles.Reviewer));
+
+        app.MapPost("/templates/{templateId}/{language}/comprehension",
+            async (string templateId, string language, ComprehensionRequest req, MessageService msgs, GroundDb db, ClaimsPrincipal user) =>
+            {
+                try
+                {
+                    var r = await msgs.RecordTest(templateId, language, user.Identity!.Name!, req.Tested, req.Understood, req.Notes ?? "");
+                    return Results.Ok(new Envelope<ComprehensionTest>(await MetaFor(db), r));
+                }
+                catch (LifecycleException e) { return Results.Json(new { error = e.Message }, statusCode: e.Status); }
+            }).RequireAuthorization(p => p.RequireRole(Roles.Reviewer));
 
         // ---------------------------------------------------------------- reviewer
         app.MapGet("/labels/review-queue", async (GroundDb db) =>

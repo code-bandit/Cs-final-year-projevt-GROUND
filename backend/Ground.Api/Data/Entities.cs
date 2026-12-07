@@ -102,3 +102,30 @@ public class AppUser
     public string Role { get; set; } = "";                 // operator | reviewer
     public string PasswordHash { get; set; } = "";
 }
+
+/// <summary>A reviewer's decision on one template text (bound to the text's hash, §11.4).</summary>
+public class TemplateApproval
+{
+    public long ApprovalId { get; set; }
+    public string TemplateId { get; set; } = "";
+    public string Language { get; set; } = "";
+    public string TextHash { get; set; } = "";
+    public string Reviewer { get; set; } = "";
+    public string Decision { get; set; } = "";            // approve | changes
+    public string Comment { get; set; } = "";
+    public DateTimeOffset At { get; set; }
+}
+
+/// <summary>Comprehension test of one template text with residents (RQ5, §11.4).</summary>
+public class ComprehensionTest
+{
+    public long TestId { get; set; }
+    public string TemplateId { get; set; } = "";
+    public string Language { get; set; } = "";
+    public string TextHash { get; set; } = "";
+    public int Tested { get; set; }
+    public int Understood { get; set; }
+    public string Notes { get; set; } = "";
+    public string RecordedBy { get; set; } = "";
+    public DateTimeOffset At { get; set; }
+}

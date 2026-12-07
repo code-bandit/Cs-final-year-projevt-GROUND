@@ -35,6 +35,7 @@ Milestone 0–1 foundation:
 | Splits and hold-out lock (`evaluation/splits.py`) | Done |
 | No-hindsight checks (`evaluation/checks.py`) | §9.2 checks 1–7 |
 | C# API (`backend/`) | ASP.NET Core 8 + EF Core: PostgreSQL in production (schema `infra/db/init.sql`), SQLite for local development and tests; warning lifecycle (§11.2) with audit log; cookie sign-in with operator and reviewer roles; imports the Python run file (D-019) |
+| Message templates (`configs/message_templates.csv`, `Domain/Messages.cs`) | §11.4: flood and heat × yellow/amber/red warning + uncertain watch × English, Nigerian Pidgin, Yoruba (24 drafts); usable only after two different reviewers approve the exact text; comprehension tests recorded for RQ5 (D-020) |
 | Review dashboard (`web/`) | React (Create React App): map of H3 cells and sortable table, drivers, history, warnings with activate/cancel and audit history, review queue; "experimental" banner, window, model version and freshness on every screen |
 
 ## Run the tests
@@ -106,5 +107,6 @@ cd ../../web && npm install && npm start          # http://localhost:3000
 Development sign-ins: `operator` / `operator-dev` and `reviewer` / `reviewer-dev` (development only, in
 `appsettings.Development.json`). The demo uses real features with a placeholder score and says
 **DEMO DATA, NOT A MODEL** on every screen. A real run file from the prediction job is loaded with
-`dotnet run -- import <run.json>`. Tests: `cd backend && dotnet test`.
+`dotnet run -- import <run.json>`. Tests: `cd backend && dotnet test`. After a schema change, delete
+`backend/Ground.Api/ground-dev.db` (development data is rebuilt from the demo file at start-up).
 

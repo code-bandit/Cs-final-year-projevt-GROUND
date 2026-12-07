@@ -121,6 +121,24 @@ CREATE TABLE review.users (                               -- dashboard sign-in (
   password_hash TEXT NOT NULL                              -- ASP.NET Core Identity PasswordHasher (PBKDF2)
 );
 
+-- Message templates (§11.4): texts live in configs/message_templates.csv; approvals are bound to the
+-- SHA-256 of the exact text, so editing a text voids its approvals.
+CREATE TABLE review.template_approvals (
+  approval_id BIGSERIAL PRIMARY KEY,
+  template_id TEXT NOT NULL, language TEXT NOT NULL CHECK (language IN ('en','pcm','yo')),
+  text_hash TEXT NOT NULL, reviewer TEXT NOT NULL,
+  decision TEXT NOT NULL CHECK (decision IN ('approve','changes')),
+  comment TEXT NOT NULL DEFAULT '', at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (template_id, language, text_hash, reviewer)
+);
+
+CREATE TABLE review.comprehension_tests (                  -- RQ5: residents who understood the message
+  test_id BIGSERIAL PRIMARY KEY,
+  template_id TEXT NOT NULL, language TEXT NOT NULL, text_hash TEXT NOT NULL,
+  tested INTEGER NOT NULL CHECK (tested > 0), understood INTEGER NOT NULL CHECK (understood BETWEEN 0 AND tested),
+  notes TEXT NOT NULL DEFAULT '', recorded_by TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE INDEX ON core.cells USING GIST (geom);
 CREATE INDEX ON labels.evidence USING GIST (geom);
 CREATE INDEX ON core.predictions (issue_time DESC, cell_id);

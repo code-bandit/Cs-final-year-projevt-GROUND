@@ -24,6 +24,7 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 | D-017 | GNN graph and implementation | proposed |
 | D-018 | SHAP explanations for warnings | proposed |
 | D-019 | API, dashboard and the run-file contract | proposed |
+| D-020 | Reviewed multilingual message templates | proposed; texts are drafts awaiting fluent-speaker review |
 
 ---
 
@@ -184,4 +185,13 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 - **Demo:** `pipeline dashboard-demo` writes a run file from real features with a placeholder score, model version `demo-not-a-model`, today's issue time; development only, labelled on every screen.
 - **Tested:** 13 .NET tests (lifecycle rules on a real SQLite database with its indexes; API auth, roles, envelope, idempotent import, review rules); CI builds and tests backend and dashboard.
 - **Not yet:** the multilingual message templates (§11.4), the daily prediction job writing real run files (§11.1), map geometry for official boundaries, and an RQ5 session script.
+
+## D-020 Reviewed multilingual message templates — proposed (2026-12-06)
+- **Context:** handbook §11.4 and the slides: messages in English, Nigerian Pidgin and Yoruba from a reviewed template table; uncertain cases use "forecast is uncertain, be prepared, check again" wording; no LLM text in Phase 1.
+- **Table:** `configs/message_templates.csv` (versioned, editable as a spreadsheet): template × hazard (flood, heat) × level (warning: yellow/amber/red; watch: uncertain) × language. 24 texts. Placeholders: `{area}`, `{start}`, `{end}` only (Lagos time, `dd/MM HH:mm`); SHAP drivers are English sentences and are not inserted into Pidgin or Yoruba.
+- **Approval:** a text is usable only when **two different reviewers** approved **that exact text** (approvals store its SHA-256; editing the text voids them) and nobody's latest decision on it is "changes". A warning whose language has no approved text shows "not usable yet" for that language, never an unreviewed draft.
+- **Uncertain sets:** a conformal set other than {impact} ({impact, no impact} or empty) always gets the watch template (tested).
+- **Comprehension (RQ5):** tests with residents are recorded per text (tested, understood, notes); the dashboard flags fewer than 5.
+- **Drafts:** all 24 texts were drafted on 2026-12-06 and are **awaiting review**. The Yoruba drafts in particular (wording and tone marks) need fluent reviewers before any use; colour words (ofeefee, ọsàn, pupa) and "Ìṣọ́ra" for "watch" are proposals.
+- **Where:** `backend/Ground.Api/Domain/Messages.cs`, endpoints `/templates`, `/templates/{id}/{lang}/review`, `/templates/{id}/{lang}/comprehension`, `/warnings/{id}/messages`; tables `review.template_approvals`, `review.comprehension_tests`; dashboard tab "Messages". 9 tests.
 

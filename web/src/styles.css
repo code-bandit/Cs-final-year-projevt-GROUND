@@ -38,3 +38,9 @@ tr.history td { background: #fafbfc; cursor: default; }
 .login { max-width: 360px; margin: 12vh auto; background: #fff; padding: 28px; border: 1px solid var(--line); border-radius: 10px; }
 .login label { display: block; margin: 14px 0; }
 @media (max-width: 900px) { main.split { grid-template-columns: 1fr; } .map { height: 50vh; } }
+.template-text { max-width: 520px; }
+tr.static { cursor: default; }
+.status { padding: 2px 8px; border-radius: 10px; font-size: 12px; white-space: nowrap; }
+.status.ok { background: #c8ebcf; } .status.wait { background: #eceff3; } .status.bad { background: #f8c9c9; }
+.messages { margin: 4px 0 12px; padding: 8px 10px; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+.messages div { margin: 4px 0; }

@@ -2,8 +2,9 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError, lagos } from "./api";
 import type { Label, Meta, Prediction, User, Warning, WarningEvent } from "./api";
 import { LEVEL_COLOUR, MapView } from "./MapView";
+import { Templates, WarningMessages } from "./Templates";
 
-type Tab = "predictions" | "warnings" | "review";
+type Tab = "predictions" | "warnings" | "review" | "templates";
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -51,6 +52,7 @@ function Dashboard({ user, onOut }: { user: User; onOut: () => void }) {
           {user.role === "reviewer" && (
             <button className={tab === "review" ? "on" : ""} onClick={() => setTab("review")}>Review queue</button>
           )}
+          <button className={tab === "templates" ? "on" : ""} onClick={() => setTab("templates")}>Messages</button>
         </nav>
         <div className="who">
           {user.username} ({user.role}) <button className="link" onClick={onOut}>Sign out</button>
@@ -60,6 +62,7 @@ function Dashboard({ user, onOut }: { user: User; onOut: () => void }) {
       {tab === "predictions" && <Predictions onMeta={setMeta} />}
       {tab === "warnings" && <Warnings user={user} onMeta={setMeta} />}
       {tab === "review" && <ReviewQueue onMeta={setMeta} />}
+      {tab === "templates" && <Templates user={user} onMeta={setMeta} />}
     </div>
   );
 }
@@ -234,6 +237,7 @@ function Warnings({ user, onMeta }: { user: User; onMeta: (m: Meta) => void }) {
                 </tr>
                 {open === w.warningId && (
                   <tr className="history"><td colSpan={6}>
+                    <WarningMessages warningId={w.warningId} />
                     <strong>Audit history</strong>
                     <ol>{events.map((e) => (
                       <li key={e.eventId}>{lagos(e.at)}: {e.fromStatus ?? "–"} → {e.toStatus} by <b>{e.actor}</b>: {e.reason}</li>

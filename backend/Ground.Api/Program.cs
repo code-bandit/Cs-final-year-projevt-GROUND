@@ -24,6 +24,11 @@ builder.Services.AddSingleton(new SeverityPolicy(
     builder.Configuration.GetValue("Warnings:RedProbability", 0.8)));
 builder.Services.AddScoped<WarningService>();
 builder.Services.AddScoped<ImportService>();
+// Message templates (§11.4): texts from the versioned CSV, approvals in the database.
+var templateFile = Path.Combine(builder.Environment.ContentRootPath,
+    builder.Configuration["Templates:File"] ?? "../../configs/message_templates.csv");
+builder.Services.AddSingleton(TemplateCatalog.Load(templateFile));
+builder.Services.AddScoped<MessageService>();
 if (builder.Configuration.GetValue("Warnings:RunExpiryJob", true))
     builder.Services.AddHostedService<ExpiryJob>();
 
