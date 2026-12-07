@@ -1,14 +1,12 @@
 # Data audit (Milestone 1)
 
-Generated 2026-12-06 22:36 UTC by `python -m ground.pipeline audit`. Do not edit by hand; rerun instead.
+Generated 2026-12-07 09:18 UTC by `python -m ground.pipeline audit`. Do not edit by hand; rerun instead.
 Grid `yaba-bariga-r8-v1`, issue hour 12:00 UTC, 24 h windows. All times UTC. Read-only: the hold-out is not touched.
 
 ## Flags
 
 - 34 issue days have incomplete forecast windows
-- observed rainfall imerg-early not downloaded (D-014)
 - observed rainfall imerg-late not downloaded (D-014)
-- observed rainfall imerg-final not downloaded (D-014)
 - no flood evidence collected: Milestone 0 needs at least one usable source (stop rule, §16)
 
 ## 1. Sources (manifest)
@@ -17,6 +15,8 @@ Grid `yaba-bariga-r8-v1`, issue hour 12:00 UTC, 24 h windows. All times UTC. Rea
 |---|---|---|---|---|---|---|---|---|
 | cop30 | 1 | 1 | 0 | 0 | 2026-10-29 | 2026-10-29 | Copernicus DEM licence (free, with attribution: produced using Copernicus WorldDEM-30) | 0 |
 | fabdem | 1 | 1 | 0 | 0 | 2026-10-29 | 2026-10-29 | CC BY-NC-SA 4.0 (FABDEM V1-2, University of Bristol) | 0 |
+| nasa-gesdisc-imerg-early | 736 | 736 | 0 | 0 | 2026-12-06 | 2026-12-07 | NASA open data (GES DISC); cite Huffman et al., GPM IMERG V07 | 0 |
+| nasa-gesdisc-imerg-final | 643 | 643 | 0 | 0 | 2026-12-07 | 2026-12-07 | NASA open data (GES DISC); cite Huffman et al., GPM IMERG V07 | 0 |
 | open-meteo-archive-era5_land | 26 | 26 | 0 | 0 | 2026-12-06 | 2026-12-06 | CC BY 4.0 (Open-Meteo); free for non-commercial use | 0 |
 | open-meteo-previous-runs | 80 | 80 | 0 | 0 | 2026-10-29 | 2026-12-06 | CC BY 4.0 (Open-Meteo); free for non-commercial use | 0 |
 | osm-overpass | 32 | 32 | 0 | 0 | 2026-11-12 | 2026-11-12 | ODbL 1.0 (© OpenStreetMap contributors) | 0 |
@@ -180,11 +180,11 @@ Issue days with incomplete windows (34): 2024-01-01, 2024-01-02, 2024-01-03, 202
 
 ## 6. Observed rainfall (IMERG)
 
-| product | status |
-|---|---|
-| imerg-early | not downloaded |
-| imerg-late | not downloaded |
-| imerg-final | not downloaded |
+| product | status | from | to | pixels | half_hours_observed_share | duplicate_rows |
+|---|---|---|---|---|---|---|
+| imerg-early | present | 2023-12-28 | 2026-01-02 | 3.0 | 100.0% | 15,840.0 |
+| imerg-late | not downloaded | NaT | NaT | – | – | – |
+| imerg-final | present | 2023-12-28 | 2025-10-01 | 3.0 | 100.0% | 0.000 |
 
 ## 7. Observed heat (ERA5-Land, labels only)
 
@@ -206,5 +206,5 @@ Labels possible today (every other cell-window is **unknown**, never negative):
 
 | split | cell_windows | evidence_cell_days | negative_basis_available | max_known_share |
 |---|---|---|---|---|
-| development | 7,975 | 0 | no (no Final rain yet) | 0.0% |
-| train | 31,735 | 0 | no (no Final rain yet) | 0.0% |
+| development | 7,975 | 0 | yes (Final rain) | – |
+| train | 31,735 | 0 | yes (Final rain) | – |
