@@ -35,7 +35,7 @@ Milestone 0–1 foundation:
 | Splits and hold-out lock (`evaluation/splits.py`) | Done |
 | No-hindsight checks (`evaluation/checks.py`) | §9.2 checks 1–7 |
 | C# API (`backend/`) | ASP.NET Core 8 + EF Core: PostgreSQL in production (schema `infra/db/init.sql`), SQLite for local development and tests; warning lifecycle (§11.2) with audit log; cookie sign-in with operator and reviewer roles; imports the Python run file (D-019) |
-| Review dashboard (`web/`) | React + Vite: map of H3 cells and sortable table, drivers, history, warnings with activate/cancel and audit history, review queue; "experimental" banner, window, model version and freshness on every screen |
+| Review dashboard (`web/`) | React (Create React App): map of H3 cells and sortable table, drivers, history, warnings with activate/cancel and audit history, review queue; "experimental" banner, window, model version and freshness on every screen |
 
 ## Run the tests
 
@@ -100,7 +100,7 @@ Outputs go to `ml/data/` (gitignored). Downloads are cached by query and listed 
 ```bash
 cd ml && python -m ground.pipeline dashboard-demo --start 2024-01-01 --end 2025-12-31   # demo run file
 cd ../backend/Ground.Api && ASPNETCORE_ENVIRONMENT=Development dotnet run --urls http://127.0.0.1:5080
-cd ../../web && npm install && npm run dev        # http://localhost:5173
+cd ../../web && npm install && npm start          # http://localhost:3000
 ```
 
 Development sign-ins: `operator` / `operator-dev` and `reviewer` / `reviewer-dev` (development only, in
