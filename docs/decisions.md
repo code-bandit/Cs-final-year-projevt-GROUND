@@ -23,6 +23,7 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 | D-016 | Heat: forecast inputs, wet-bulb formula and label source | proposed |
 | D-017 | GNN graph and implementation | proposed |
 | D-018 | SHAP explanations for warnings | proposed |
+| D-019 | API, dashboard and the run-file contract | proposed |
 
 ---
 
@@ -172,4 +173,15 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 - **Scale:** drivers are ranked in log-odds before calibration; calibration is monotonic, so the ranking doesn't change, but the numbers are not probability points (each report says so).
 - **Wording:** each driver is a sentence with its value and unit (e.g. "forecast rain 34 mm in the next 24 hours", "low-lying ground: 62% of the cell within 1 m of drainage"); only factors pushing towards impact are listed for an alert.
 - **Stored:** `explanations_<model>_<hazard>_<feature version>.parquet` (probabilities, level, drivers, all contributions); report `reports/explain_<model>_<hazard>.md` with the mean |SHAP| ranking and the highest-risk alerts.
+
+## D-019 API, dashboard and the run-file contract — proposed (2026-12-06)
+- **Stack:** ASP.NET Core 8 (LTS) minimal API + EF Core; React 18 + Vite + Leaflet + h3-js (cells drawn from their ids, so the API needs no geometry). As in the slides and Chapter 3.9.
+- **Database:** PostgreSQL in production with `infra/db/init.sql` as the only schema (EF maps onto it, never migrates it). SQLite for local development and tests, because the dev machine has no Docker. `init.sql` gained `core.prediction_runs`, `core.predictions.drivers` and `review.users`.
+- **Contract with the Python job:** one JSON run file per issue time (issue time, window, model and feature versions, freshness, cells, predictions with conformal set, category and SHAP drivers, optional labels). `ImportService` loads it in one transaction; a prediction already present for (cell, issue time, model version) is skipped, so re-imports change nothing (§11.1).
+- **Warning lifecycle (§11.2):** in `WarningService`; only high-risk predictions create or update a draft; only an operator activates, with a reason; activating a replacement cancels the old active warning in the same transaction; cancelled and expired warnings never return; every transition writes `warning_events`. Partial unique indexes (one draft, one active per cell) back the rules up. Added: a draft whose window ends unreviewed is cancelled by `system`, with that reason, so it can't linger.
+- **Severity colour (proposed):** red if calibrated probability ≥ 0.8, amber ≥ 0.5, yellow otherwise or when no validated probability exists (config `Warnings:*Probability`). To revisit with operators (RQ5) alongside D-006.
+- **Auth:** cookie sign-in, two roles (operator activates/cancels; reviewer labels), passwords hashed with ASP.NET Core Identity's PasswordHasher. Every response carries issue time, window, model version, freshness and an "experimental, not sent to the public" notice.
+- **Demo:** `pipeline dashboard-demo` writes a run file from real features with a placeholder score, model version `demo-not-a-model`, today's issue time; development only, labelled on every screen.
+- **Tested:** 13 .NET tests (lifecycle rules on a real SQLite database with its indexes; API auth, roles, envelope, idempotent import, review rules); CI builds and tests backend and dashboard.
+- **Not yet:** the multilingual message templates (§11.4), the daily prediction job writing real run files (§11.1), map geometry for official boundaries, and an RQ5 session script.
 

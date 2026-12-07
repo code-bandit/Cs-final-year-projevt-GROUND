@@ -34,7 +34,8 @@ Milestone 0–1 foundation:
 | Label review tools (`labels/review.py`) | Protocol labels for every cell-window, label counts per split, stratified blind review sheets, Cohen's κ, adjudication and the reviewed set (§6.5); guide in `docs/review_guide.md` |
 | Splits and hold-out lock (`evaluation/splits.py`) | Done |
 | No-hindsight checks (`evaluation/checks.py`) | §9.2 checks 1–7 |
-| C# API, React dashboard | Milestone 4, not started |
+| C# API (`backend/`) | ASP.NET Core 8 + EF Core: PostgreSQL in production (schema `infra/db/init.sql`), SQLite for local development and tests; warning lifecycle (§11.2) with audit log; cookie sign-in with operator and reviewer roles; imports the Python run file (D-019) |
+| Review dashboard (`web/`) | React + Vite: map of H3 cells and sortable table, drivers, history, warnings with activate/cancel and audit history, review queue; "experimental" banner, window, model version and freshness on every screen |
 
 ## Run the tests
 
@@ -93,3 +94,17 @@ The weather step pauses about a minute between monthly downloads: Open-Meteo cou
 The rainfall step needs a free NASA Earthdata account: put `EARTHDATA_USERNAME` and `EARTHDATA_PASSWORD` in `ground/.env` (see `.env.example`) and approve the "NASA GESDISC DATA ARCHIVE" application in your Earthdata profile. It makes one small request per half-hour file (about 1,500 per month per product) and caches each finished day.
 
 Outputs go to `ml/data/` (gitignored). Downloads are cached by query and listed in `data/raw/manifest.jsonl`. The features step refuses hold-out windows unless they are unlocked (§9.1) and fails if any input was available after issue time.
+
+## Review dashboard (local, no Docker needed)
+
+```bash
+cd ml && python -m ground.pipeline dashboard-demo --start 2024-01-01 --end 2025-12-31   # demo run file
+cd ../backend/Ground.Api && ASPNETCORE_ENVIRONMENT=Development dotnet run --urls http://127.0.0.1:5080
+cd ../../web && npm install && npm run dev        # http://localhost:5173
+```
+
+Development sign-ins: `operator` / `operator-dev` and `reviewer` / `reviewer-dev` (development only, in
+`appsettings.Development.json`). The demo uses real features with a placeholder score and says
+**DEMO DATA, NOT A MODEL** on every screen. A real run file from the prediction job is loaded with
+`dotnet run -- import <run.json>`. Tests: `cd backend && dotnet test`.
+

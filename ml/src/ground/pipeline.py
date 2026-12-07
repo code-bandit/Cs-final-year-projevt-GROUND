@@ -18,6 +18,7 @@
   python -m ground.pipeline stack    --start 2024-01-01 --end 2025-12-31   LightGBM + GNN, meta-learner on OOF
   python -m ground.pipeline conformal --start 2024-01-01 --end 2025-12-31 [--model stack]   calibration + sets
   python -m ground.pipeline explain  --start 2024-01-01 --end 2025-12-31 [--model stack]   SHAP drivers per alert
+  python -m ground.pipeline dashboard-demo --start 2024-01-01 --end 2025-12-31   demo run file for the dashboard
   python -m ground.pipeline built    [--date 2024-01-01]  OSM built environment (default: config snapshot)
   python -m ground.pipeline audit    [--no-checksums]     -> reports/data_audit.md
   python -m ground.pipeline rebuild  [--offline]          every step above, train + development only
@@ -1046,6 +1047,75 @@ def step_explain(exp: ExperimentConfig, start: date, end: date, hazard: str = "f
     return out
 
 
+def step_dashboard_demo(exp: ExperimentConfig, start: date, end: date, n_labels: int = 40) -> Path:
+    """A run file for building and trying the dashboard before any model exists. It uses the REAL
+    features of the rainiest development day, a placeholder score (NOT a model: rain and low ground
+    pushed through a logistic curve), and today's issue time so drafts can be created. Every field
+    says demo. Contract: backend/Ground.Api/Domain/ImportService.cs."""
+    import json
+
+    from ground.models.explain import phrase
+
+    tpath = DATA / "processed" / f"model_table_{FEATURE_VERSION}_{start:%Y%m%d}_{end:%Y%m%d}.parquet"
+    if not tpath.exists():
+        raise SystemExit(f"no {tpath.name}; run the table step first")
+    df = pd.read_parquet(tpath)
+    dev = df[df.split == "development"]
+    day = dev.groupby("issue_time").wx_fc_rain_window_sum.mean().idxmax()
+    rows = dev[dev.issue_time == day].copy()
+    z = (rows.wx_fc_rain_window_sum - 20) / 6 + 3 * (rows.phy_low_hand_frac - 0.4) + 2 * (rows.built_impervious_frac - 0.3)
+    rows["score"] = 1 / (1 + np.exp(-z))
+    issue = pd.Timestamp(datetime.now(timezone.utc).date()).tz_localize("UTC") + pd.Timedelta(hours=exp.issue_hour_utc)
+
+    # Placeholder categories by rank so the screen shows a realistic mix: top 15% high, next 25% review.
+    hi_cut, rev_cut = rows.score.quantile(0.85), rows.score.quantile(0.60)
+
+    def category(sc: float, miss: float) -> tuple:
+        if miss > 0:
+            return "insufficient_data", None
+        if sc >= hi_cut:
+            return "high", [1]
+        if sc >= rev_cut:
+            return "review", [0, 1]
+        return "low", [0]
+
+    preds = []
+    for r in rows.itertuples():
+        cat, cset = category(r.score, r.miss_fc_hours)
+        drivers = [{"feature": f, "text": phrase(f, getattr(r, f)), "contribution": round(float(c), 3)}
+                   for f, c in (("wx_fc_rain_window_sum", (r.wx_fc_rain_window_sum - 20) / 6),
+                                ("phy_low_hand_frac", 3 * (r.phy_low_hand_frac - 0.4)),
+                                ("built_impervious_frac", 2 * (r.built_impervious_frac - 0.3)))
+                   if c > 0]
+        preds.append({"cell_id": r.cell_id, "score": round(float(r.score), 4), "probability": None,
+                      "conformal_set": cset, "empty_set": False, "risk_category": cat,
+                      "drivers": sorted(drivers, key=lambda d: -d["contribution"]),
+                      "data_freshness": {"forecast": {"age_hours": round(float(r.src_age_hours), 1), "status": "demo"}}})
+    lab_path = labels_path(exp, start, end)
+    labels = []
+    if lab_path.exists():
+        lab = pd.read_parquet(lab_path)
+        lab = lab[lab.split == "train"].sample(min(n_labels, len(lab)), random_state=0)
+        labels = [{"cell_id": l.cell_id, "window_start": l.window_start.isoformat(), "window_end": l.window_end.isoformat(),
+                   "label": None if pd.isna(l.label) else int(l.label), "negative_basis": l.negative_basis,
+                   "method": "protocol", "evidence_ids": [], "protocol_version": l.protocol_version}
+                  for l in lab.itertuples()]
+    cells = pd.read_parquet(CELLS)
+    run = {"issue_time": issue.isoformat(), "window_start": issue.isoformat(),
+           "window_end": (issue + pd.Timedelta(hours=exp.window_hours)).isoformat(),
+           "model_version": "demo-not-a-model", "feature_version": FEATURE_VERSION,
+           "freshness": {"forecast": {"status": "demo", "note": f"real features of {pd.Timestamp(day):%Y-%m-%d}, placeholder score"}},
+           "cells": [{"cell_id": c, "grid_version": exp.grid_version, "area_name": None} for c in cells.cell_id],
+           "predictions": preds, "labels": labels}
+    out = DATA / "export" / "dashboard_demo.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(run, indent=1), encoding="utf8")
+    cats = pd.Series([p["risk_category"] for p in preds]).value_counts().to_dict()
+    print(f"dashboard demo: features of {pd.Timestamp(day):%Y-%m-%d} ({rows.wx_fc_rain_window_sum.mean():.0f} mm forecast), "
+          f"issue {issue:%Y-%m-%d %H:%M} UTC, categories {cats}, {len(labels)} labels -> {out}")
+    return out
+
+
 def step_baseline(exp: ExperimentConfig, start: date, end: date, hazard: str = "flood") -> pd.DataFrame:
     """Stage A rule baseline (§8): fit thresholds on train, score on development (§9.4).
     Writes the thresholds to artifacts/ and a short report to reports/."""
@@ -1104,7 +1174,7 @@ def summarise(df: pd.DataFrame, out: Path) -> None:
 def main(argv: "List[str] | None" = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["grid", "weather", "features", "terrain", "rainfall", "audit", "rebuild", "built", "heatobs", "table",
-                                      "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm", "graph", "gnn", "stack", "conformal", "explain"])
+                                      "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm", "graph", "gnn", "stack", "conformal", "explain", "dashboard-demo"])
     ap.add_argument("--start", type=date.fromisoformat)
     ap.add_argument("--end", type=date.fromisoformat)
     ap.add_argument("--include-holdout", action="store_true")
@@ -1151,6 +1221,8 @@ def main(argv: "List[str] | None" = None) -> None:
         ap.error("--start and --end are required, with end >= start")
     if args.step == "weather":
         step_weather(exp, args.start, args.end)
+    elif args.step == "dashboard-demo":
+        step_dashboard_demo(exp, args.start, args.end)
     elif args.step == "explain":
         step_explain(exp, args.start, args.end, args.hazard, args.model)
     elif args.step == "conformal":
