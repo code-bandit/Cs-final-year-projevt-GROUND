@@ -9,8 +9,11 @@ Where posts come from:
   x        X API v2 full-archive search (/2/tweets/search/all), which needs a paid access tier.
            X_BEARER_TOKEN in the environment or ground/.env. The free tier's recent search only
            reaches back 7 days, which is no use for 2024-2025.
-  threads  Threads API keyword search (graph.threads.net/v1.0/keyword_search), which needs a Meta
-           app approved for threads_keyword_search. THREADS_ACCESS_TOKEN.
+  threads  Threads API keyword search (graph.threads.com/v1.0/keyword_search). Needs threads_basic
+           and threads_keyword_search; until Meta's App Review approves the latter, search covers only
+           the token owner's own posts. Advanced Access needs Business Verification. Limit: 2,200
+           queries per user per rolling 24 h. THREADS_ACCESS_TOKEN (long-lived, 60 days; refresh it
+           with `threads-token refresh`).
   manual   a CSV the team fills by hand from the X website (its search takes since:/until: for
            free, see `x_web_search`): url, created_at (with timezone), text. Always available.
 
@@ -36,7 +39,10 @@ from ground.ingest import manifest, places
 from ground.ingest.evidence import COLUMNS
 
 X_URL = "https://api.x.com/2/tweets/search/all"
-THREADS_URL = "https://graph.threads.net/v1.0/keyword_search"
+THREADS_HOST = "https://graph.threads.com"
+THREADS_URL = THREADS_HOST + "/v1.0/keyword_search"
+THREADS_MIN_SINCE = 1688540400        # the API refuses an earlier `since` (5 Jul 2023)
+THREADS_DAILY_QUERIES = 2200          # per user, rolling 24 h, across all apps; empty results don't count
 LICENCE = {"x": "X Developer Agreement; research use, no redistribution of post content",
            "threads": "Meta Platform Terms; research use, no redistribution of post content"}
 PROCESSING_VERSION = "social-v1"
@@ -210,9 +216,12 @@ def search_x(token: str, query: str, start: pd.Timestamp, end: pd.Timestamp, cac
 def search_threads(token: str, query: str, start: pd.Timestamp, end: pd.Timestamp, cache: Cache,
                    max_pages: int = 5, get: Getter = _get, sleep: Callable[[float], None] = time.sleep) -> List[Post]:
     """Keyword search between two times. The username field is never requested."""
+    since = max(int(pd.Timestamp(start).timestamp()), THREADS_MIN_SINCE)
+    until = min(int(pd.Timestamp(end).timestamp()), int(time.time()))
+    if until <= since:
+        return []
     params: Dict[str, Any] = {"q": query, "search_type": "RECENT", "fields": "id,text,timestamp,permalink",
-                              "since": int(pd.Timestamp(start).timestamp()), "until": int(pd.Timestamp(end).timestamp()),
-                              "limit": 100}
+                              "since": since, "until": until, "limit": 100}
     posts: List[Post] = []
     for _ in range(max_pages):
         key = THREADS_URL + "?" + json.dumps(params, sort_keys=True)
@@ -253,7 +262,10 @@ def read_manual(path: Path) -> Tuple[List[Post], List[str]]:
             continue
         m = re.search(r"/status(?:es)?/(\d+)", r.url) or re.search(r"/post/([\w-]+)", r.url)
         pid = m.group(1) if m else manifest.sha256_bytes(r.url.encode())[:16]
-        posts.append(Post("manual", pid, r.url.strip(), t.tz_convert("UTC"), mask(r.text), f"manual:{pid}"))
+        url = r.url.strip()
+        if re.search(r"(?:x|twitter)\.com/[^/]+/status/\d+", url):
+            url = f"https://x.com/i/status/{pid}"      # the same post, without the account name
+        posts.append(Post("manual", pid, url, t.tz_convert("UTC"), mask(r.text), f"manual:{pid}"))
     return posts, problems
 
 
@@ -365,3 +377,59 @@ def load_posts(path: Path) -> List[Post]:
     df = pd.read_parquet(path)
     return [Post(r.platform, str(r.post_id), r.url, pd.Timestamp(r.created_at).tz_convert("UTC"), r.text, r.group)
             for r in df.itertuples()]
+
+
+# ---------------------------------------------------------------- Threads token
+
+
+def threads_check(token: str, get: Getter = _get, query: str = "Lagos") -> Dict[str, Any]:
+    """Check a Threads token without storing anything: is it valid, and does keyword search reach
+    public posts or only the token owner's own (app not yet approved for threads_keyword_search)?
+    Keyword search never returns a post's owner, so results are told apart by their permalink; the
+    owner's own name is used for that comparison only and is not kept."""
+    me = get(THREADS_HOST + "/v1.0/me", {"fields": "id,username", "access_token": token}, {})
+    if me.status_code != 200:
+        return {"valid": False, "error": me.text[:300]}
+    own = str(me.json().get("username", "")).lower()
+    r = get(THREADS_URL, {"q": query, "search_type": "RECENT", "fields": "id,permalink", "limit": 25,
+                          "access_token": token}, {})
+    if r.status_code != 200:
+        return {"valid": True, "search": False, "error": r.text[:300]}
+    data = r.json().get("data", [])
+    others = sum(1 for d in data if own and f"/@{own}/" not in str(d.get("permalink", "")).lower())
+    return {"valid": True, "search": True, "results": len(data), "public_results": others}
+
+
+def threads_refresh(token: str, get: Getter = _get) -> Tuple[str, int]:
+    """Refresh a long-lived token (it must be at least 24 h old and not expired). Returns (token, seconds left)."""
+    r = get(THREADS_HOST + "/refresh_access_token", {"grant_type": "th_refresh_token", "access_token": token}, {})
+    if r.status_code != 200:
+        raise SystemExit(f"threads: refresh refused ({r.status_code}): {r.text[:300]}")
+    body = r.json()
+    return body["access_token"], int(body.get("expires_in", 0))
+
+
+def threads_exchange(short_token: str, app_secret: str, get: Getter = _get) -> Tuple[str, int]:
+    """Exchange a short-lived token (1 h) for a long-lived one (60 days)."""
+    r = get(THREADS_HOST + "/access_token", {"grant_type": "th_exchange_token", "client_secret": app_secret,
+                                             "access_token": short_token}, {})
+    if r.status_code != 200:
+        raise SystemExit(f"threads: exchange refused ({r.status_code}): {r.text[:300]}")
+    body = r.json()
+    return body["access_token"], int(body.get("expires_in", 0))
+
+
+def set_dotenv(path: Path, key: str, value: str) -> None:
+    """Write KEY=value into a .env file (replacing an existing line), readable by the owner only."""
+    lines = path.read_text(encoding="utf8").splitlines() if path.exists() else []
+    out, done = [], False
+    for line in lines:
+        if line.split("=", 1)[0].strip() == key:
+            out.append(f"{key}={value}")
+            done = True
+        else:
+            out.append(line)
+    if not done:
+        out.append(f"{key}={value}")
+    path.write_text("\n".join(out) + "\n", encoding="utf8")
+    path.chmod(0o600)
