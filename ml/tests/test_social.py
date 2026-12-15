@@ -98,7 +98,8 @@ def test_refused_access_explains_what_is_needed(tmp_path):
     with pytest.raises(SystemExit, match="paid X API tier"):
         social.search_x("tok", "q", t, t, cache, get=lambda *a: Resp({"title": "Forbidden"}, 403), sleep=lambda s: None)
     with pytest.raises(SystemExit, match="threads_keyword_search"):
-        social.search_threads("tok", "q", t, t, cache, get=lambda *a: Resp({}, 403), sleep=lambda s: None)
+        social.search_threads("tok", "q", t, t + pd.Timedelta(days=1), cache, get=lambda *a: Resp({}, 403),
+                              sleep=lambda s: None)
 
 
 def test_rate_limit_waits_then_retries(tmp_path):
@@ -188,3 +189,51 @@ def test_posts_are_stored_once(tmp_path):
     social.save_posts([post("a", pid="1"), post("b", pid="2")], path)
     allp = social.save_posts([post("a2", pid="1")], path)
     assert len(allp) == 2 and sorted(p.post_id for p in social.load_posts(path)) == ["1", "2"]
+
+
+def test_threads_dates_are_clipped_to_what_the_api_accepts(tmp_path):
+    seen = []
+    cache = social.Cache(tmp_path, tmp_path / "m.jsonl")
+    get = lambda url, params, headers: seen.append(params) or Resp({"data": []})
+    social.search_threads("tok", "q", pd.Timestamp("2023-01-01", tz="UTC"), pd.Timestamp("2024-01-01", tz="UTC"),
+                          cache, get=get, sleep=lambda s: None)
+    assert seen[0]["since"] == social.THREADS_MIN_SINCE and social.THREADS_URL.startswith("https://graph.threads.com/")
+    assert social.search_threads("tok", "q", pd.Timestamp("2023-01-01", tz="UTC"), pd.Timestamp("2023-02-01", tz="UTC"),
+                                 cache, get=get, sleep=lambda s: None) == [] and len(seen) == 1
+
+
+def test_manual_x_links_lose_the_account_name(tmp_path):
+    f = tmp_path / "p.csv"
+    pd.DataFrame({"url": ["https://x.com/some_person/status/123?s=20"], "created_at": ["2024-07-03T08:00+01:00"],
+                  "text": ["Yaba flood"]}).to_csv(f, index=False)
+    posts, _ = social.read_manual(f)
+    assert posts[0].url == "https://x.com/i/status/123" and "some_person" not in posts[0].url
+
+
+def test_threads_check_tells_public_results_from_own_posts():
+    def api(results):
+        def get(url, params, headers):
+            if url.endswith("/me"):
+                return Resp({"id": "1", "username": "Me.Account"})
+            return Resp({"data": [{"id": str(i), "permalink": f"https://www.threads.com/@{u}/post/x{i}"}
+                                  for i, u in enumerate(results)]})
+        return get
+    own_only = social.threads_check("t", api(["me.account", "me.account"]))
+    assert own_only == {"valid": True, "search": True, "results": 2, "public_results": 0}
+    assert social.threads_check("t", api(["me.account", "someone"]))["public_results"] == 1
+    assert social.threads_check("t", lambda *a: Resp({"error": "bad token"}, 400))["valid"] is False
+
+
+def test_token_refresh_and_exchange_and_dotenv(tmp_path):
+    got = []
+    def get(url, params, headers):
+        got.append((url, params))
+        return Resp({"access_token": "NEW", "expires_in": 5184000})
+    assert social.threads_refresh("OLD", get) == ("NEW", 5184000)
+    assert got[0][0].endswith("/refresh_access_token") and got[0][1]["grant_type"] == "th_refresh_token"
+    assert social.threads_exchange("SHORT", "SECRET", get)[0] == "NEW" and got[1][1]["grant_type"] == "th_exchange_token"
+    env = tmp_path / ".env"
+    env.write_text("A=1\nTHREADS_ACCESS_TOKEN=OLD\n")
+    social.set_dotenv(env, "THREADS_ACCESS_TOKEN", "NEW")
+    social.set_dotenv(env, "B", "2")
+    assert env.read_text() == "A=1\nTHREADS_ACCESS_TOKEN=NEW\nB=2\n" and (env.stat().st_mode & 0o777) == 0o600

@@ -76,6 +76,21 @@ Posts are leads, not evidence, until a person accepts them (D-022). From `ml/`:
 4. **Load.** `python -m ground.pipeline social-accept` copies the `yes` rows (without the post text) into
    `ml/data/raw/evidence/social_accepted.csv` and runs the checker. Re-running `social-candidates` keeps your marks.
 
+### Setting up the Threads API (once)
+
+1. In the Meta developer dashboard, create an app with the **Access the Threads API** use case and add the
+   `threads_basic` and `threads_keyword_search` permissions.
+2. For testing, add your Threads account under **App roles > Roles > Threads Tester** and accept the invitation
+   in the Threads app.
+3. Generate a token with the Graph API Explorer (it lasts 1 hour). Put it in `ground/.env` as
+   `THREADS_SHORT_TOKEN=...`, with `THREADS_APP_SECRET=...` from **App settings > Basic**, then run
+   `python -m ground.pipeline threads-token exchange`. This saves a 60-day token as `THREADS_ACCESS_TOKEN`.
+   Run `threads-token refresh` before the 60 days are up.
+4. Run `python -m ground.pipeline threads-token check`. It says whether search reaches public posts.
+   **Until Meta's App Review approves `threads_keyword_search`, search covers only your own posts.** App Review
+   needs a privacy policy URL, a data deletion URL, an app icon, a screencast of a keyword search, a description
+   of the use, and Business Verification.
+
 Never copy usernames, profile names, faces or phone numbers; the tools mask handles and phone numbers in the
 text, but check anything you type yourself.
 

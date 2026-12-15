@@ -1399,6 +1399,7 @@ def step_social_accept(exp: ExperimentConfig) -> None:
     step_evidence()
 
 
+<<<<<<< HEAD
 def web_leads_path() -> Path:
     return DATA / "review" / "web_leads.csv"
 
@@ -1445,6 +1446,44 @@ def step_web_accept() -> None:
     rows.to_csv(out, index=False)
     print(f"{len(rows)} accepted web leads -> {out}")
     step_evidence()
+=======
+def step_threads_token(action: str) -> None:
+    """check | refresh | exchange the Threads token in ground/.env (the token is never printed)."""
+    from ground.ingest import imerg, social
+
+    envp = ROOT.parent / ".env"
+    env = imerg.read_dotenv(envp)
+    token = os.environ.get("THREADS_ACCESS_TOKEN") or env.get("THREADS_ACCESS_TOKEN")
+    if action == "exchange":
+        short, secret = env.get("THREADS_SHORT_TOKEN"), env.get("THREADS_APP_SECRET")
+        if not (short and secret):
+            raise SystemExit("put THREADS_SHORT_TOKEN (from the Graph API Explorer, valid 1 h) and THREADS_APP_SECRET "
+                             "(App settings > Basic) in ground/.env first")
+        tok, secs = social.threads_exchange(short, secret)
+        social.set_dotenv(envp, "THREADS_ACCESS_TOKEN", tok)
+        social.set_dotenv(envp, "THREADS_SHORT_TOKEN", "")
+        print(f"long-lived token saved to ground/.env; it expires in {secs / 86400:.0f} days (refresh before then)")
+        return
+    if not token:
+        raise SystemExit("no THREADS_ACCESS_TOKEN in ground/.env (use threads-token exchange first)")
+    if action == "refresh":
+        tok, secs = social.threads_refresh(token)
+        social.set_dotenv(envp, "THREADS_ACCESS_TOKEN", tok)
+        print(f"token refreshed and saved; it expires in {secs / 86400:.0f} days")
+        return
+    c = social.threads_check(token)
+    if not c["valid"]:
+        raise SystemExit(f"token refused: {c['error']}")
+    if not c["search"]:
+        raise SystemExit("token is valid but keyword search was refused (the app needs threads_keyword_search): "
+                         + c["error"])
+    print(f"token valid; a test search returned {c['results']} posts, {c['public_results']} of them from other accounts")
+    if c["public_results"] == 0:
+        print("Only your own posts (or none) came back: until Meta's App Review approves threads_keyword_search, "
+              "search covers only the token owner's posts.")
+    else:
+        print("Public posts are searchable: social-search --platform threads is ready.")
+>>>>>>> 3ff539885822b6e9ee9fd89c8a4da9c442a56f8a
 
 
 def step_evidence() -> None:
@@ -1462,7 +1501,11 @@ def main(argv: "List[str] | None" = None) -> None:
                                       "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm", "graph", "gnn", "stack", "conformal", "explain", "dashboard-demo", "predict",
                                       "gazetteer", "place", "evidence", "evidence-leads",
                                       "social-search", "social-import", "social-candidates", "social-accept",
+<<<<<<< HEAD
                                       "web-search", "web-accept"])
+=======
+                                      "threads-token"])
+>>>>>>> 3ff539885822b6e9ee9fd89c8a4da9c442a56f8a
     ap.add_argument("--platform", choices=["x", "threads"], help="social-search: which API")
     ap.add_argument("--file", type=Path, help="social-import: CSV of posts copied by hand (url, created_at, text)")
     ap.add_argument("query", nargs="?", help="place: the place name as written in the report")
@@ -1499,6 +1542,11 @@ def main(argv: "List[str] | None" = None) -> None:
         if not args.file:
             ap.error("--file is required")
         step_social_import(args.file)
+        return
+    if args.step == "threads-token":
+        if (args.query or "check") not in ("check", "refresh", "exchange"):
+            ap.error("threads-token takes check, refresh or exchange")
+        step_threads_token(args.query or "check")
         return
     if args.step == "social-candidates":
         step_social_candidates(exp)
