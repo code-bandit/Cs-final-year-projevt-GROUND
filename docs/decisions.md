@@ -26,6 +26,8 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 | D-019 | API, dashboard and the run-file contract | proposed |
 | D-020 | Reviewed multilingual message templates | proposed; texts are drafts awaiting fluent-speaker review |
 | D-021 | Daily prediction job | proposed |
+| D-022 | X and Threads posts as candidate evidence | proposed |
+| D-023 | News, agency bulletins and Nairaland as candidate evidence | proposed |
 
 ---
 
@@ -216,3 +218,15 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 - **Hold-out:** searches and candidates stay inside the training period until the protocol is frozen.
 - **Trade-offs:** post time is when it was posted, not when flooding started; place names in posts are often vague, so many candidates will be `district` and give no cell. Keyword matching misses posts that name no place and posts in Yoruba that don't use the listed terms.
 - **Revisit if:** API access is granted (record which tier and its terms here), or reviewers find the suggested places or severities often wrong.
+
+
+## D-023 News, agency bulletins and Nairaland as candidate evidence — proposed (2026-12-15)
+- **Context:** the evidence build needs flood-impact reports from the training period, but the outlets that carry them block automated reading and their own archives are shallow. The pilot still has too few dated, place-specific reports.
+- **Options:** (a) scrape the outlets' article pages directly; (b) use an index that links to them, plus the agencies' own APIs, and keep everything a lead; (c) leave news out and rely on satellite labels alone.
+- **Decision:** (b). `ingest/web.py` collects article and post metadata from three sources, removes duplicates by canonical link, suggests the place from the gazetteer (falling back to the place named in the search query) and a severity from the wording, and writes `ml/data/review/web_leads.csv` with `quality=low`. Rows use the evidence-sheet columns so an accepted lead loads beside the others, and the snippet and title stay in the review file only. A person opens each link, fixes place, time and severity, and writes `yes` or `no`; `web-accept` copies the `yes` rows (without the snippet) to `ml/data/raw/evidence/web_accepted.csv` and runs the checker. Nothing here writes a label.
+- **Sources:** GDELT DOC 2.0 article search with explicit `startdatetime`/`enddatetime`, which reaches 2024–2025 articles that the outlets' front pages no longer list (one request every 5 s; a result set at the 250-record cap is split by date so older articles are not lost); NEMA's WordPress REST API with `after`/`before` (bulletins and PDF situation reports); Nairaland's public search pages, read-only (post times are exact).
+- **Deliberately not used:** punchng.com, vanguardngr.com, guardian.ng and thecable.ng (Cloudflare refuses automated reading; bypassing it would break their terms — GDELT still finds their articles as links); Google News RSS (robots.txt disallows the feed); Facebook (no usable public search). robots.txt is checked before each source is queried; a refusal is reported, never worked around.
+- **Privacy:** no usernames, author ids or profile fields are stored; Nairaland anchors are removed before the snippet is kept, and @handles, phone numbers, e-mail addresses and links are masked. Raw responses are cached under `ml/data/raw/web/` (gitignored) and logged in the manifest with a licence note per source.
+- **Hold-out:** searches and leads stay inside the training period until the protocol is frozen; a wider date range is clipped, not silently extended.
+- **Trade-offs:** publication or index time is not necessarily when flooding happened, so `event_start` is a suggestion the reviewer must confirm. GDELT returns links and headlines, not article text, so a lead can look relevant and turn out not to be. Agency bulletins are written for the whole state, so many name no pilot place and are dropped. Nairaland search results are HTML pages that can change layout, so the parser skips anything it cannot read rather than guessing.
+- **Revisit if:** an outlet grants access or publishes an archive API, GDELT's terms change, or reviewers find the suggested places or severities often wrong.

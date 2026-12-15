@@ -78,6 +78,17 @@ social:                                                              # D-022: po
   max_pages_per_query: 5          # X bills per post read: at most 500 posts per query and window
   search_hours_after_window: 12   # reports of a morning flood often come later that day
 
+web:                                                                 # D-023: leads for review, never labels
+  gdelt: true                     # historical news index with an explicit date range
+  nema: true                      # WordPress REST API: bulletins and PDF links
+  nairaland: true                 # read-only public search; usernames stripped
+  request_delay_s: 5.5            # GDELT allows one request every 5 s
+  nairaland_delay_s: 1.5
+  nairaland_pages: 2              # result pages per place name
+  max_records: 250                # GDELT's per-query cap; a full result set is split by date
+  agency_terms: [LASEMA, NEMA, "Lagos State Emergency Management Agency",
+                 "Lagos State Ministry of Environment"]
+
 labels:                                                              # D-003
   protocol_version: v1-draft
   label_model_fit_period: train

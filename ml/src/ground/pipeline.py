@@ -20,6 +20,8 @@
   python -m ground.pipeline explain  --start 2024-01-01 --end 2025-12-31 [--model stack]   SHAP drivers per alert
   python -m ground.pipeline dashboard-demo --start 2024-01-01 --end 2025-12-31   demo run file for the dashboard
   python -m ground.pipeline predict  --start 2026-12-07 --end 2026-12-07   daily job: run file for the API
+  python -m ground.pipeline web-search --start 2024-01-19 --end 2025-07-31   news/agency/Nairaland leads for review
+  python -m ground.pipeline web-accept                                      accepted web leads -> evidence sheet
   python -m ground.pipeline built    [--date 2024-01-01]  OSM built environment (default: config snapshot)
   python -m ground.pipeline audit    [--no-checksums]     -> reports/data_audit.md
   python -m ground.pipeline rebuild  [--offline]          every step above, train + development only
@@ -1397,6 +1399,54 @@ def step_social_accept(exp: ExperimentConfig) -> None:
     step_evidence()
 
 
+def web_leads_path() -> Path:
+    return DATA / "review" / "web_leads.csv"
+
+
+def step_web_search(exp: ExperimentConfig, start: date, end: date, pages: Optional[int] = None) -> Path:
+    """Collect news, agency and Nairaland leads for a person to check (D-023). Never a label."""
+    from ground.evaluation.splits import bounds
+    from ground.ingest import web
+
+    if not CELLS.exists():
+        raise SystemExit("no cells: run the grid step first")
+    t0, t1 = bounds(exp.splits.train)                    # never the hold-out
+    lo = max(t0, pd.Timestamp(start).tz_localize("UTC"))
+    hi = min(t1, pd.Timestamp(end).tz_localize("UTC") + pd.Timedelta(days=1))
+    if lo >= hi:
+        raise SystemExit(f"web-search stays inside the training period "
+                         f"({t0:%Y-%m-%d}..{(t1 - pd.Timedelta(days=1)):%Y-%m-%d}); "
+                         "hold-out evidence waits for the frozen protocol")
+    g = step_gazetteer(exp)
+    cache = web.Cache(DATA / "raw" / "web", DATA / "raw" / "manifest.jsonl")
+    items = web.collect(exp.raw["social"]["place_names"], lo, hi, cache, exp.raw.get("web", {}), pages)
+    df = web.candidates(items, g, (lo, hi))
+    path = web_leads_path()
+    df = web.preserve_marks(df, path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(path, index=False)
+    print(f"web-search: {len(items):,} items -> {len(df):,} leads -> {path}")
+    print("Open each link, check place/time/severity, write yes or no in `accept`, then run web-accept.")
+    return path
+
+
+def step_web_accept() -> None:
+    """Copy accepted web leads into the evidence sheets, without the snippet, and check them."""
+    from ground.ingest import social
+
+    path = web_leads_path()
+    if not path.exists():
+        raise SystemExit("no web_leads.csv: run web-search first")
+    rows, problems = social.accepted(pd.read_csv(path, dtype=str).fillna(""))
+    for p in problems:
+        print("FIX:", p)
+    out = DATA / "raw" / "evidence" / "web_accepted.csv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    rows.to_csv(out, index=False)
+    print(f"{len(rows)} accepted web leads -> {out}")
+    step_evidence()
+
+
 def step_evidence() -> None:
     sheets = sorted((DATA / "raw" / "evidence").glob("*.csv"))
     if not sheets:
@@ -1411,7 +1461,8 @@ def main(argv: "List[str] | None" = None) -> None:
     ap.add_argument("step", choices=["grid", "weather", "features", "terrain", "rainfall", "audit", "rebuild", "built", "heatobs", "table",
                                       "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm", "graph", "gnn", "stack", "conformal", "explain", "dashboard-demo", "predict",
                                       "gazetteer", "place", "evidence", "evidence-leads",
-                                      "social-search", "social-import", "social-candidates", "social-accept"])
+                                      "social-search", "social-import", "social-candidates", "social-accept",
+                                      "web-search", "web-accept"])
     ap.add_argument("--platform", choices=["x", "threads"], help="social-search: which API")
     ap.add_argument("--file", type=Path, help="social-import: CSV of posts copied by hand (url, created_at, text)")
     ap.add_argument("query", nargs="?", help="place: the place name as written in the report")
@@ -1432,6 +1483,7 @@ def main(argv: "List[str] | None" = None) -> None:
     ap.add_argument("--offline", action="store_true", help="rebuild: use stored inputs only, never download")
     ap.add_argument("--no-checksums", action="store_true", help="audit: skip re-hashing downloaded files")
     ap.add_argument("--workers", type=int, default=4, help="parallel downloads for the rainfall step")
+    ap.add_argument("--pages", type=int, help="web-search: Nairaland result pages per place (default: config)")
     args = ap.parse_args(argv)
     exp = load_experiment(CONFIGS / "experiment.yaml")
 
@@ -1453,6 +1505,9 @@ def main(argv: "List[str] | None" = None) -> None:
         return
     if args.step == "social-accept":
         step_social_accept(exp)
+        return
+    if args.step == "web-accept":
+        step_web_accept()
         return
     if args.step == "evidence":
         step_evidence()
@@ -1508,6 +1563,8 @@ def main(argv: "List[str] | None" = None) -> None:
         step_social_search(exp, args.platform, args.start, args.end, args.n if args.n != 300 else 40)
     elif args.step == "evidence-leads":
         step_evidence_leads(exp, args.start, args.end, args.n if args.n != 300 else 40)
+    elif args.step == "web-search":
+        step_web_search(exp, args.start, args.end, args.pages)
     elif args.step == "labels":
         step_labels(exp, args.start, args.end)
     elif args.step == "review-sample":

@@ -79,12 +79,33 @@ Posts are leads, not evidence, until a person accepts them (D-022). From `ml/`:
 Never copy usernames, profile names, faces or phone numbers; the tools mask handles and phone numbers in the
 text, but check anything you type yourself.
 
+## News, agency bulletins and Nairaland
+
+Article links, NEMA bulletins and Nairaland posts are leads too, not evidence, until a person accepts them
+(D-023). From `ml/` (the grid and gazetteer must exist):
+
+1. **Find leads.** `python -m ground.pipeline web-search --start 2024-01-01 --end 2025-07-31`. The dates are
+   clipped to the training period; the hold-out waits for the frozen protocol. This writes
+   `ml/data/review/web_leads.csv` (one row per link, with a suggested place and severity, `quality` = `low`)
+   and caches each response under `ml/data/raw/web/`. A run takes a while: GDELT allows one request every 5 s.
+2. **Check each one.** Open the link. Is it about flooding at this place, and did it happen at this time?
+   A bulletin may cover the whole state; a headline may point at a different year. Fix the place, coordinates,
+   precision and severity, then write `yes` or `no` in `accept`. Raise `quality` only with clear proof in the
+   report itself. Never paste the article or post text into the sheet: the `snippet` column is for reading only.
+3. **Load.** `python -m ground.pipeline web-accept` copies the `yes` rows (without `title`, `snippet` or the
+   other review aids) into `ml/data/raw/evidence/web_accepted.csv` and runs the checker. Re-running
+   `web-search` keeps your marks; it needs the same links to match, so do not edit the `url` or `lead_id`.
+
+Some outlets refuse automated reading (Punch, Vanguard, Guardian Nigeria, TheCable). That is why the search
+goes through GDELT: it returns the article's own link, which you open by hand in a browser. Do not script
+around a block.
+
 ## Where to look
 
 - Lagos State Emergency Management Agency (LASEMA) and NEMA situation reports and press releases.
 - Lagos State Ministry of the Environment / Drainage Services announcements.
 - News: Punch, Vanguard, Guardian Nigeria, Premium Times, Channels TV, TVC; search "flood" with Yaba, Akoka, Bariga, Ebute Metta, Makoko, Iwaya, Onike, Sabo, Abule-Ijesha, Igbobi, Shomolu, Pedro, Gbagada border, Herbert Macaulay Way, Murtala Muhammed Way, Ikorodu Road.
-- Public posts (X, Threads, Facebook, Nairaland) **only where the platform's terms allow**. Record the link, never usernames. For X and Threads, use the steps above.
+- Public posts **only where the platform's terms allow**. Record the link, never usernames. X and Threads use the steps above; Nairaland links come from `web-search`. Facebook has no usable public search, so it is left out (D-023).
 - University of Lagos (Akoka) campus notices about flooding.
 
 ## One row per report
