@@ -19,7 +19,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
-from ground.labels.protocol import Evidence, ProtocolConfig, resolve
+from ground.labels.protocol import Evidence, ProtocolConfig, SarPass, resolve
 
 LABELS = ("1", "0", "unknown")
 BASES = ("dry_window", "sar_no_new_water", "reviewer_confirmed")
@@ -44,23 +44,30 @@ def evidence_objects(ev: pd.DataFrame) -> List[Evidence]:
 
 
 def protocol_labels(windows: pd.DataFrame, evidence: Sequence[Evidence], cfg: ProtocolConfig,
-                    window_rain: Optional[pd.DataFrame] = None) -> pd.DataFrame:
+                    window_rain: Optional[pd.DataFrame] = None,
+                    sar: Optional[Dict[str, List[SarPass]]] = None) -> pd.DataFrame:
     """windows: cell_id, window_start, window_end, split. window_rain (optional): cell_id,
-    window_start, rain_mm from IMERG Final, NaN unless the window was fully observed."""
-    rain = {}
+    window_start, rain_mm (NaN unless the window was fully observed) and optionally rain_product.
+    sar (optional): usable Sentinel-1 passes per cell (D-026)."""
+    rain, product = {}, {}
     if window_rain is not None:
         rain = {(r.cell_id, r.window_start): r.rain_mm for r in window_rain.itertuples()}
+        if "rain_product" in window_rain:
+            product = {(r.cell_id, r.window_start): r.rain_product for r in window_rain.itertuples()}
+    sar = sar or {}
     by_cell: Dict[str, List[Evidence]] = {}
     for e in evidence:
         by_cell.setdefault(e.cell_id, []).append(e)
     rows = []
     for w in windows.itertuples():
         mm = rain.get((w.cell_id, w.window_start))
-        d = resolve(w.cell_id, w.window_start, w.window_end, by_cell.get(w.cell_id, []), cfg, window_rain_mm=mm)
+        d = resolve(w.cell_id, w.window_start, w.window_end, by_cell.get(w.cell_id, []), cfg, window_rain_mm=mm,
+                    sar_passes=sar.get(w.cell_id, ()))
         rows.append({"cell_id": w.cell_id, "window_start": w.window_start, "window_end": w.window_end,
                      "split": w.split, "hazard": "flood", "label": d.label, "negative_basis": d.negative_basis,
                      "evidence_ids": ",".join(map(str, d.evidence_ids)), "needs_review": d.needs_review,
-                     "rationale": d.rationale, "observed_rain_mm": mm, "protocol_version": cfg.version})
+                     "rationale": d.rationale, "observed_rain_mm": mm,
+                     "rain_product": product.get((w.cell_id, w.window_start)), "protocol_version": cfg.version})
     out = pd.DataFrame(rows)
     out["label"] = out["label"].astype("Int64")            # nullable: unknown stays NA, never 0
     return out

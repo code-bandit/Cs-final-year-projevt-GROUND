@@ -101,7 +101,14 @@ def _get_with_backoff(params: Dict[str, str], url: str = BASE_URL,
     """Open-Meteo counts every location as a call, so a 55-cell monthly request is heavy; on 429
     wait and retry rather than fail halfway through a pull."""
     for wait in (*waits, None):
-        resp = requests.get(url, params=params, timeout=120)
+        try:
+            resp = requests.get(url, params=params, timeout=120)
+        except (requests.Timeout, requests.ConnectionError) as e:
+            if wait is None:
+                raise
+            print(f"  Open-Meteo did not answer ({type(e).__name__}); retrying in {wait} s")
+            time.sleep(wait)
+            continue
         if resp.status_code != 429 or wait is None:
             resp.raise_for_status()
             return resp

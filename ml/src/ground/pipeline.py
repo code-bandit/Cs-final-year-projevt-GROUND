@@ -345,6 +345,12 @@ def rainfall_dir(exp: ExperimentConfig, product: str) -> Path:
     return DATA / "interim" / "imerg" / exp.grid_version / product
 
 
+def label_rain_products(exp: ExperimentConfig) -> List[str]:
+    """Label rain products in order of preference: Final, then the fallback (D-025)."""
+    ro = exp.raw["rainfall_obs"]
+    return [p for p in (ro["label_product"], ro.get("label_fallback_product")) if p]
+
+
 def step_rainfall(exp: ExperimentConfig, start: date, end: date, product: "str | None" = None,
                   include_holdout: bool = False, workers: int = 4) -> pd.DataFrame:
     """Observed IMERG rain for windows issued in [start, end] (D-014).
@@ -355,7 +361,7 @@ def step_rainfall(exp: ExperimentConfig, start: date, end: date, product: "str |
     if product not in imerg.DATASETS:
         raise SystemExit(f"unknown product {product!r}; use one of {sorted(imerg.DATASETS)}")
     lo, hi = start - timedelta(days=4), end + timedelta(days=1)
-    if product == exp.raw["rainfall_obs"]["label_product"]:
+    if product in label_rain_products(exp):
         h0, h1 = exp.splits.holdout
         if lo <= h1 and hi >= h0:
             splits.require_holdout_unlocked(exp.splits, include_holdout)
@@ -623,6 +629,200 @@ def protocol_config(exp: ExperimentConfig):
                           dry_window_mm=exp.dry_window_mm, sar_could_flood_mm=exp.sar_could_flood_mm)
 
 
+def sar_path(exp: ExperimentConfig) -> Path:
+    return DATA / "processed" / f"sar_cells_{exp.grid_version}.parquet"
+
+
+def step_sar(exp: ExperimentConfig, start: date, end: date, include_holdout: bool = False) -> pd.DataFrame:
+    """Sentinel-1 passes -> per-cell new-water flags for the SAR negative basis (D-026). Labels only."""
+    import requests
+    from affine import Affine
+
+    from ground.ingest import sentinel1
+    from ground.spatial import pixels
+
+    scfg = exp.raw["sar"]
+    if end >= exp.splits.holdout[0]:
+        splits.require_holdout_unlocked(exp.splits, include_holdout)      # SAR is label evidence
+    cells = pd.read_parquet(CELLS)
+    m = float(scfg["grid_m"])
+    minx, miny, maxx, maxy = pixels.utm_bounds(cells.centroid_lon, cells.centroid_lat)
+    width, height = int(np.ceil((maxx - minx) / m)), int(np.ceil((maxy - miny) / m))
+    transform = Affine(m, 0, minx, 0, -m, maxy)
+    gdesc = {"crs": pixels.UTM31N, "grid_m": m, "origin": [round(minx, 1), round(maxy, 1)], "shape": [height, width]}
+    root = DATA / "interim" / "sentinel1" / exp.grid_version
+    root.mkdir(parents=True, exist_ok=True)
+    pc_path = root / f"pixel_cells_{int(m)}m.npy"
+    if pc_path.exists():
+        pix_cells = np.load(pc_path, allow_pickle=True)
+    else:
+        pix_cells = pixels.pixel_cells(transform, width, height, pixels.UTM31N, exp.h3_resolution, cells.cell_id)
+        np.save(pc_path, pix_cells)
+
+    bbox = (float(cells.centroid_lon.min()) - 0.01, float(cells.centroid_lat.min()) - 0.01,
+            float(cells.centroid_lon.max()) + 0.01, float(cells.centroid_lat.max()) + 0.01)
+    passes = sentinel1.search(bbox, f"{start}", f"{end}", requests.post)
+    print(f"sar: {len(passes)} Sentinel-1 RTC passes {start}..{end}, grid {height}x{width} at {m:.0f} m", flush=True)
+    cache = sentinel1.Cache(root / "masks", DATA / "raw" / "manifest.jsonl")
+    tok, failed = None, []
+    for i, p in enumerate(passes, 1):
+        if cache.path(p.item_id).exists():
+            continue
+        tok = tok or sentinel1.token(requests.get)
+        db = None
+        for attempt in range(3):
+            try:
+                db = sentinel1.read_vv_db(f"{p.vv_href}?{tok}", pixels.UTM31N, transform, width, height)
+                break
+            except Exception as e:                   # expired token: refresh and retry; else skip the pass
+                if "403" in str(e) and attempt < 2:
+                    time.sleep(5 * (attempt + 1))
+                    tok = sentinel1.token(requests.get)
+                    continue
+                print(f"  {p.item_id}: failed ({type(e).__name__}: {str(e)[:120]})", flush=True)
+                break
+        if db is None:
+            failed.append(p.item_id)
+            continue
+        cache.save(p, sentinel1.water_mask(db, float(scfg["vv_water_db"])), gdesc)
+        if i % 10 == 0:
+            print(f"  {i}/{len(passes)} passes", flush=True)
+
+    masks = {p.item_id: cache.load(p.item_id) for p in passes}
+    masks = {k: v for k, v in masks.items() if v is not None}
+    t0, t1 = (pd.Timestamp(d, tz="UTC") for d in exp.splits.train)
+    train_ids = [p.item_id for p in passes if t0 <= p.time < t1 + pd.Timedelta(days=1) and p.item_id in masks]
+    if len(train_ids) < int(scfg["min_obs"]):
+        raise SystemExit(f"only {len(train_ids)} training-period passes; the permanent-water mask needs "
+                         f"at least {scfg['min_obs']}")
+    perm = sentinel1.permanent_water([masks[k] for k in train_ids], float(scfg["permanent_share"]),
+                                     int(scfg["min_obs"]))
+    snap = date.fromisoformat(str(scfg["built_snapshot"]))
+    built = pd.read_parquet(DATA / "processed" / f"built_{snap:%Y%m%d}_{exp.grid_version}.parquet")
+    imp = built.set_index("cell_id").built_impervious_frac
+    rows = []
+    for p in passes:
+        if p.item_id not in masks:
+            continue
+        st = sentinel1.cell_stats(masks[p.item_id], perm, pix_cells)
+        st["usable"] = sentinel1.usable(st, imp, int(scfg["min_land_px"]), float(scfg["max_impervious_frac"]))
+        st["new_water"] = sentinel1.new_water(st, float(scfg["new_water_frac"]), int(scfg["min_new_px"]))
+        st.insert(0, "pass_time", p.time)
+        st.insert(0, "item_id", p.item_id)
+        st["orbit_state"] = p.orbit_state
+        rows.append(st)
+    out = pd.concat(rows, ignore_index=True)
+    out["split"] = splits.assign(out.assign(window_start=out.pass_time, window_end=out.pass_time), exp.splits)
+    prev = pd.read_parquet(sar_path(exp)) if sar_path(exp).exists() else None
+    if prev is not None:
+        out = pd.concat([prev[~prev.item_id.isin(out.item_id)], out], ignore_index=True)
+    out.to_parquet(sar_path(exp), index=False)
+    u = out[out.usable]
+    print(f"sar: {out.item_id.nunique()} passes, {len(train_ids)} in training for the permanent-water mask "
+          f"({perm.mean():.0%} of pixels permanent/unseen); usable in {u.cell_id.nunique()} of {len(cells)} cells; "
+          f"usable cell-passes {len(u):,}, with new water {int(u.new_water.sum()):,}; failed {len(failed)} -> "
+          f"{sar_path(exp).name}")
+    return out
+
+
+def sar_passes_by_cell(exp: ExperimentConfig) -> Dict[str, list]:
+    """Usable passes per cell for the protocol (D-026); empty when the sar step hasn't run."""
+    from ground.labels.protocol import SarPass
+
+    if "sar" not in exp.raw or not exp.raw["sar"].get("use_for_labels", False) or not sar_path(exp).exists():
+        return {}                                  # D-026: off until a detector passes the rain check
+    s = pd.read_parquet(sar_path(exp))
+    s = s[s.usable & (s.split != "holdout")]
+    out: Dict[str, list] = {}
+    for r in s.itertuples():
+        out.setdefault(r.cell_id, []).append(SarPass(pd.Timestamp(r.pass_time), bool(r.new_water)))
+    return out
+
+
+def embeddings_path(exp: ExperimentConfig) -> Path:
+    return DATA / "processed" / f"embeddings_aef_{exp.grid_version}.parquet"
+
+
+def step_embeddings(exp: ExperimentConfig, years: "Sequence[int] | None" = None) -> pd.DataFrame:
+    """AlphaEarth annual embeddings, one 64-d unit vector per cell and year (D-027, handbook C4)."""
+    import requests
+
+    from ground.ingest import aef, manifest
+    from ground.spatial import pixels
+
+    ecfg = exp.raw["embeddings"]
+    years = [int(y) for y in (years or ecfg["years"])]
+    idx_path = DATA / "raw" / "aef" / "aef_index.parquet"
+    if not idx_path.exists():
+        idx_path.parent.mkdir(parents=True, exist_ok=True)
+        r = requests.get(aef.INDEX_URL, timeout=300)
+        r.raise_for_status()
+        idx_path.write_bytes(r.content)
+        manifest.append(DATA / "raw" / "manifest.jsonl", manifest.ManifestRecord(
+            "source-cooperative", aef.INDEX_URL, datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            aef.LICENCE, manifest.sha256_file(idx_path), "aef-v1", str(idx_path)))
+    import pyarrow.parquet as pq
+
+    tbl = pq.read_table(idx_path)
+    index = tbl.drop([c for c in ("geom", "geom_bbox", "geometry") if c in tbl.schema.names]).to_pandas()
+    cells = pd.read_parquet(CELLS)
+    lonlat = (float(cells.centroid_lon.min()) - 0.01, float(cells.centroid_lat.min()) - 0.01,
+              float(cells.centroid_lon.max()) + 0.01, float(cells.centroid_lat.max()) + 0.01)
+    tiles = aef.tiles(index, lonlat, years)
+    ub = pixels.utm_bounds(cells.centroid_lon, cells.centroid_lat)
+    frames, pix_cache = [], {}
+    for t in tiles.itertuples():
+        if t.crs != pixels.UTM31N:
+            raise SystemExit(f"{t.year}: tile is in {t.crs}, expected {pixels.UTM31N}")
+        href = aef.https(t.path)
+        raw, tr = aef.read_window(href, ub)
+        key = (tuple(tr), raw.shape[1:])
+        if key not in pix_cache:
+            pix_cache[key] = pixels.pixel_cells(tr, raw.shape[2], raw.shape[1], pixels.UTM31N,
+                                                exp.h3_resolution, cells.cell_id)
+        cm = aef.cell_means(raw, pix_cache[key])
+        cm.insert(1, "year", int(t.year))
+        frames.append(cm)
+        print(f"embeddings {t.year}: window {raw.shape[1]}x{raw.shape[2]} px, {len(cm)} cells, "
+              f"median {int(cm.n_pixels.median())} px per cell", flush=True)
+        manifest.append(DATA / "raw" / "manifest.jsonl", manifest.ManifestRecord(
+            "source-cooperative", json_dumps({"tile": href, "utm_bounds": [round(v, 1) for v in ub]}),
+            datetime.now(timezone.utc).isoformat(timespec="seconds"), aef.LICENCE,
+            manifest.sha256_bytes(raw.tobytes()), "aef-v1-cell-means", str(embeddings_path(exp))))
+    out = pd.concat(frames, ignore_index=True)
+    out.to_parquet(embeddings_path(exp), index=False)
+    piv = out.set_index(["year", "cell_id"])[aef.COLUMNS]
+    for a, b in zip(years, years[1:]):
+        if a in piv.index.levels[0] and b in piv.index.levels[0]:
+            cos = (piv.loc[a] * piv.loc[b].reindex(piv.loc[a].index)).sum(axis=1)
+            print(f"  {a} vs {b}: median cosine similarity per cell {cos.median():.3f} (min {cos.min():.3f})")
+    print(f"embeddings: {len(out)} rows -> {embeddings_path(exp).name}")
+    return out
+
+
+def json_dumps(obj: object) -> str:
+    import json
+
+    return json.dumps(obj, sort_keys=True)
+
+
+def load_labels_covering(exp: ExperimentConfig, start: date, end: date) -> pd.DataFrame:
+    """Labels for windows issued in [start, end], from the exact file or any labels file covering it."""
+    p = labels_path(exp, start, end)
+    if not p.exists():
+        for f in sorted((DATA / "processed").glob(f"labels_flood_{exp.protocol_version}_*_*.parquet")):
+            a, b = (datetime.strptime(x, "%Y%m%d").date() for x in f.stem.split("_")[-2:])
+            if a <= start and b >= end:
+                p = f
+                break
+        else:
+            raise SystemExit(f"no labels covering {start}..{end}; run the labels step first")
+    lab = pd.read_parquet(p)
+    ws = pd.to_datetime(lab.window_start, utc=True)
+    lo, hi = pd.Timestamp(start, tz="UTC"), pd.Timestamp(end, tz="UTC") + pd.Timedelta(days=1)
+    return lab[(ws >= lo) & (ws < hi)]
+
+
 def labels_path(exp: ExperimentConfig, start: date, end: date) -> Path:
     return DATA / "processed" / f"labels_flood_{exp.protocol_version}_{start:%Y%m%d}_{end:%Y%m%d}.parquet"
 
@@ -642,23 +842,28 @@ def step_labels(exp: ExperimentConfig, start: date, end: date) -> pd.DataFrame:
     ev = pd.read_parquet(ev_path) if ev_path.exists() else None
     evidence = review.evidence_objects(ev) if ev is not None else []
 
-    final = exp.raw["rainfall_obs"]["label_product"]
-    window_rain = None
-    if sorted(rainfall_dir(exp, final).glob("*.parquet")):
-        ws = sorted(windows.window_start.unique())
-        obs = load_rainfall(exp, final, pd.Timestamp(ws[0]), pd.Timestamp(ws[-1]) + pd.Timedelta(days=1))
+    ws = sorted(windows.window_start.unique())
+    by_product = []
+    for product in label_rain_products(exp):           # Final first, then the fallback (D-025)
+        if not sorted(rainfall_dir(exp, product).glob("*.parquet")):
+            continue
+        obs = load_rainfall(exp, product, pd.Timestamp(ws[0]), pd.Timestamp(ws[-1]) + pd.Timedelta(days=1))
         parts = []
         for w in ws:
             w = pd.Timestamp(w)
-            r = rainfall_obs.window_rain_for_labels(obs, w, w + pd.Timedelta(hours=exp.window_hours), final)
+            r = rainfall_obs.window_rain_for_labels(obs, w, w + pd.Timedelta(hours=exp.window_hours), product)
             parts.append(pd.DataFrame({"cell_id": r.index, "window_start": w, "rain_mm": r.to_numpy()}))
-        window_rain = pd.concat(parts, ignore_index=True)
+        by_product.append((product, pd.concat(parts, ignore_index=True)))
+    window_rain = rainfall_obs.combine_label_rain(by_product) if by_product else None
+    sar = sar_passes_by_cell(exp)
 
-    labels = review.protocol_labels(windows, evidence, protocol_config(exp), window_rain)
+    labels = review.protocol_labels(windows, evidence, protocol_config(exp), window_rain, sar)
     out = labels_path(exp, start, end)
     labels.to_parquet(out, index=False)
+    used = labels.rain_product.value_counts().to_dict() if window_rain is not None else {}
     print(f"labels: {len(labels):,} cell-windows, {len(evidence)} evidence items, "
-          f"IMERG Final {'present' if window_rain is not None else 'absent (no dry-window negatives)'} -> {out.name}")
+          f"label rain by product {used or 'none (no dry-window negatives)'}, "
+          f"SAR passes usable in {len(sar)} cells -> {out.name}")
     counts = review.label_counts(labels, "split", exp.raw["evaluation"].get("rainy_window_mm"))
     print(counts.to_string(index=False))
     return labels
@@ -1288,7 +1493,7 @@ def step_evidence_leads(exp: ExperimentConfig, start: date, end: date, n: int) -
     """Checklist of the rainiest training windows to search for flood reports."""
     from ground.ingest import evidence
 
-    labels = pd.read_parquet(labels_path(exp, start, end))
+    labels = load_labels_covering(exp, start, end)
     from ground.ingest import social
 
     out = evidence.leads(labels[labels.split == "train"], n)
@@ -1323,7 +1528,7 @@ def step_social_search(exp: ExperimentConfig, platform: str, start: date, end: d
         raise SystemExit(f"no {var} in the environment or ground/.env. Without API access, collect posts by hand "
                          "with the x_search links in evidence_leads.csv and load them with social-import.")
     t0, t1 = bounds(exp.splits.train)                   # never the hold-out
-    labels = pd.read_parquet(labels_path(exp, start, end))
+    labels = load_labels_covering(exp, start, end)
     leads = evidence.leads(labels[labels.split == "train"], n)
     rain = labels[labels.split == "train"].groupby("window_start").observed_rain_mm.mean().sort_values(ascending=False)
     wins = [pd.Timestamp(w) for w in rain.index[:len(leads)]]
@@ -1399,7 +1604,64 @@ def step_social_accept(exp: ExperimentConfig) -> None:
     step_evidence()
 
 
-<<<<<<< HEAD
+def step_threads_token(action: str) -> None:
+    """check | refresh | exchange the Threads token in ground/.env (the token is never printed)."""
+    from ground.ingest import imerg, social
+
+    envp = ROOT.parent / ".env"
+    env = imerg.read_dotenv(envp)
+    token = os.environ.get("THREADS_ACCESS_TOKEN") or env.get("THREADS_ACCESS_TOKEN")
+    app_id, redirect = env.get("THREADS_APP_ID"), env.get("THREADS_REDIRECT_URI")
+    if action == "login-url":
+        if not (app_id and redirect):
+            raise SystemExit("put THREADS_APP_ID and THREADS_REDIRECT_URI (the exact Redirect Callback URL saved "
+                             "in the app's Threads settings) in ground/.env first")
+        print("Open this link while signed in to Threads, press Allow, then copy the whole address the browser "
+              "lands on into ground/.env as THREADS_AUTH_CODE=<address> and run: threads-token code")
+        print(social.threads_login_url(app_id, redirect))
+        return
+    if action == "code":
+        raw, secret = env.get("THREADS_AUTH_CODE"), env.get("THREADS_APP_SECRET")
+        if not (raw and secret and app_id and redirect):
+            raise SystemExit("need THREADS_AUTH_CODE, THREADS_APP_ID, THREADS_APP_SECRET and THREADS_REDIRECT_URI "
+                             "in ground/.env (run threads-token login-url first)")
+        short = social.threads_code_token(app_id, secret, redirect, social.threads_code_from(raw))
+        social.set_dotenv(envp, "THREADS_AUTH_CODE", "")             # one-time code: never reused
+        tok, secs = social.threads_exchange(short, secret)
+        social.set_dotenv(envp, "THREADS_ACCESS_TOKEN", tok)
+        print(f"long-lived token saved to ground/.env; it expires in {secs / 86400:.0f} days (refresh before then)")
+        return
+    if action == "exchange":
+        short, secret = env.get("THREADS_SHORT_TOKEN"), env.get("THREADS_APP_SECRET")
+        if not (short and secret):
+            raise SystemExit("put THREADS_SHORT_TOKEN (from the Graph API Explorer, valid 1 h) and THREADS_APP_SECRET "
+                             "(App settings > Basic) in ground/.env first")
+        tok, secs = social.threads_exchange(short, secret)
+        social.set_dotenv(envp, "THREADS_ACCESS_TOKEN", tok)
+        social.set_dotenv(envp, "THREADS_SHORT_TOKEN", "")
+        print(f"long-lived token saved to ground/.env; it expires in {secs / 86400:.0f} days (refresh before then)")
+        return
+    if not token:
+        raise SystemExit("no THREADS_ACCESS_TOKEN in ground/.env (use threads-token exchange first)")
+    if action == "refresh":
+        tok, secs = social.threads_refresh(token)
+        social.set_dotenv(envp, "THREADS_ACCESS_TOKEN", tok)
+        print(f"token refreshed and saved; it expires in {secs / 86400:.0f} days")
+        return
+    c = social.threads_check(token)
+    if not c["valid"]:
+        raise SystemExit(f"token refused: {c['error']}")
+    if not c["search"]:
+        raise SystemExit("token is valid but keyword search was refused (the app needs threads_keyword_search): "
+                         + c["error"])
+    print(f"token valid; a test search returned {c['results']} posts, {c['public_results']} of them from other accounts")
+    if c["public_results"] == 0:
+        print("Only your own posts (or none) came back: until Meta's App Review approves threads_keyword_search, "
+              "search covers only the token owner's posts.")
+    else:
+        print("Public posts are searchable: social-search --platform threads is ready.")
+
+
 def web_leads_path() -> Path:
     return DATA / "review" / "web_leads.csv"
 
@@ -1446,44 +1708,6 @@ def step_web_accept() -> None:
     rows.to_csv(out, index=False)
     print(f"{len(rows)} accepted web leads -> {out}")
     step_evidence()
-=======
-def step_threads_token(action: str) -> None:
-    """check | refresh | exchange the Threads token in ground/.env (the token is never printed)."""
-    from ground.ingest import imerg, social
-
-    envp = ROOT.parent / ".env"
-    env = imerg.read_dotenv(envp)
-    token = os.environ.get("THREADS_ACCESS_TOKEN") or env.get("THREADS_ACCESS_TOKEN")
-    if action == "exchange":
-        short, secret = env.get("THREADS_SHORT_TOKEN"), env.get("THREADS_APP_SECRET")
-        if not (short and secret):
-            raise SystemExit("put THREADS_SHORT_TOKEN (from the Graph API Explorer, valid 1 h) and THREADS_APP_SECRET "
-                             "(App settings > Basic) in ground/.env first")
-        tok, secs = social.threads_exchange(short, secret)
-        social.set_dotenv(envp, "THREADS_ACCESS_TOKEN", tok)
-        social.set_dotenv(envp, "THREADS_SHORT_TOKEN", "")
-        print(f"long-lived token saved to ground/.env; it expires in {secs / 86400:.0f} days (refresh before then)")
-        return
-    if not token:
-        raise SystemExit("no THREADS_ACCESS_TOKEN in ground/.env (use threads-token exchange first)")
-    if action == "refresh":
-        tok, secs = social.threads_refresh(token)
-        social.set_dotenv(envp, "THREADS_ACCESS_TOKEN", tok)
-        print(f"token refreshed and saved; it expires in {secs / 86400:.0f} days")
-        return
-    c = social.threads_check(token)
-    if not c["valid"]:
-        raise SystemExit(f"token refused: {c['error']}")
-    if not c["search"]:
-        raise SystemExit("token is valid but keyword search was refused (the app needs threads_keyword_search): "
-                         + c["error"])
-    print(f"token valid; a test search returned {c['results']} posts, {c['public_results']} of them from other accounts")
-    if c["public_results"] == 0:
-        print("Only your own posts (or none) came back: until Meta's App Review approves threads_keyword_search, "
-              "search covers only the token owner's posts.")
-    else:
-        print("Public posts are searchable: social-search --platform threads is ready.")
->>>>>>> 3ff539885822b6e9ee9fd89c8a4da9c442a56f8a
 
 
 def step_evidence() -> None:
@@ -1501,11 +1725,7 @@ def main(argv: "List[str] | None" = None) -> None:
                                       "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm", "graph", "gnn", "stack", "conformal", "explain", "dashboard-demo", "predict",
                                       "gazetteer", "place", "evidence", "evidence-leads",
                                       "social-search", "social-import", "social-candidates", "social-accept",
-<<<<<<< HEAD
-                                      "web-search", "web-accept"])
-=======
-                                      "threads-token"])
->>>>>>> 3ff539885822b6e9ee9fd89c8a4da9c442a56f8a
+                                      "threads-token", "sar", "embeddings", "web-search", "web-accept"])
     ap.add_argument("--platform", choices=["x", "threads"], help="social-search: which API")
     ap.add_argument("--file", type=Path, help="social-import: CSV of posts copied by hand (url, created_at, text)")
     ap.add_argument("query", nargs="?", help="place: the place name as written in the report")
@@ -1526,6 +1746,7 @@ def main(argv: "List[str] | None" = None) -> None:
     ap.add_argument("--offline", action="store_true", help="rebuild: use stored inputs only, never download")
     ap.add_argument("--no-checksums", action="store_true", help="audit: skip re-hashing downloaded files")
     ap.add_argument("--workers", type=int, default=4, help="parallel downloads for the rainfall step")
+    ap.add_argument("--years", type=int, nargs="+", help="embeddings: layer years (default: config)")
     ap.add_argument("--pages", type=int, help="web-search: Nairaland result pages per place (default: config)")
     args = ap.parse_args(argv)
     exp = load_experiment(CONFIGS / "experiment.yaml")
@@ -1544,8 +1765,8 @@ def main(argv: "List[str] | None" = None) -> None:
         step_social_import(args.file)
         return
     if args.step == "threads-token":
-        if (args.query or "check") not in ("check", "refresh", "exchange"):
-            ap.error("threads-token takes check, refresh or exchange")
+        if (args.query or "check") not in ("check", "refresh", "exchange", "login-url", "code"):
+            ap.error("threads-token takes check, refresh, exchange, login-url or code")
         step_threads_token(args.query or "check")
         return
     if args.step == "social-candidates":
@@ -1582,6 +1803,9 @@ def main(argv: "List[str] | None" = None) -> None:
         return
     if args.step == "audit":
         step_audit(exp, not args.no_checksums)
+        return
+    if args.step == "embeddings":                     # static yearly layers: no dates needed
+        step_embeddings(exp, args.years)
         return
     if not (args.start and args.end) or args.end < args.start:
         ap.error("--start and --end are required, with end >= start")
@@ -1621,6 +1845,8 @@ def main(argv: "List[str] | None" = None) -> None:
         step_table(exp, args.start, args.end)
     elif args.step == "heatobs":
         step_heatobs(exp, args.start, args.end)
+    elif args.step == "sar":
+        step_sar(exp, args.start, args.end, args.include_holdout)
     elif args.step == "rainfall":
         step_rainfall(exp, args.start, args.end, args.product, args.include_holdout, args.workers)
     else:

@@ -419,6 +419,43 @@ def threads_exchange(short_token: str, app_secret: str, get: Getter = _get) -> T
     return body["access_token"], int(body.get("expires_in", 0))
 
 
+THREADS_AUTHORIZE = "https://threads.net/oauth/authorize"
+THREADS_SCOPES = ("threads_basic", "threads_keyword_search")
+
+
+def threads_login_url(app_id: str, redirect_uri: str, scopes: Sequence[str] = THREADS_SCOPES) -> str:
+    """The page where the Threads account owner signs in and allows the app (OAuth code flow)."""
+    from urllib.parse import urlencode
+
+    return THREADS_AUTHORIZE + "?" + urlencode({"client_id": app_id, "redirect_uri": redirect_uri,
+                                                "scope": ",".join(scopes), "response_type": "code",
+                                                "state": "ground"})
+
+
+def threads_code_from(text: str) -> str:
+    """The code from the redirected address (or the bare code); Meta appends '#_' to it."""
+    from urllib.parse import parse_qs, urlparse
+
+    t = text.strip()
+    if "code=" in t:
+        t = parse_qs(urlparse(t).query).get("code", [""])[0]
+    return t.split("#", 1)[0].strip()
+
+
+def threads_code_token(app_id: str, app_secret: str, redirect_uri: str, code: str,
+                       post: Optional[Callable[..., Any]] = None) -> str:
+    """Swap the one-time code for a short-lived (1 h) token."""
+    import requests
+
+    post = post or requests.post
+    r = post(THREADS_HOST + "/oauth/access_token",
+             data={"client_id": app_id, "client_secret": app_secret, "grant_type": "authorization_code",
+                   "redirect_uri": redirect_uri, "code": code}, timeout=30)
+    if r.status_code != 200:
+        raise SystemExit(f"threads: code refused ({r.status_code}): {r.text[:300]}")
+    return r.json()["access_token"]
+
+
 def set_dotenv(path: Path, key: str, value: str) -> None:
     """Write KEY=value into a .env file (replacing an existing line), readable by the owner only."""
     lines = path.read_text(encoding="utf8").splitlines() if path.exists() else []

@@ -12,7 +12,7 @@ Downloading and assigning IMERG to cells: ingest/imerg.py (D-014).
 """
 from __future__ import annotations
 
-from typing import Dict, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import pandas as pd
 
@@ -63,3 +63,25 @@ def window_rain_for_labels(
     covered = (o.obs_end - o.obs_start).groupby(o.cell_id).sum()
     complete = covered[covered >= (window_end - window_start)].index
     return total.where(total.index.isin(complete)).reindex(sorted(obs.cell_id.unique()))
+
+
+def combine_label_rain(parts: "List[Tuple[str, pd.DataFrame]]") -> pd.DataFrame:
+    """Window rain for labels from several products in order of preference (D-025).
+
+    parts: (product, frame with cell_id, window_start, rain_mm) best first. A cell-window takes the
+    first product with a fully observed value; `rain_product` records which one (None if none)."""
+    out: Optional[pd.DataFrame] = None
+    for product, df in parts:
+        d = df[["cell_id", "window_start", "rain_mm"]].copy()
+        d["rain_product"] = d.rain_mm.notna().map({True: product, False: None})
+        if out is None:
+            out = d
+            continue
+        m = out.merge(d, on=["cell_id", "window_start"], how="outer", suffixes=("", "_next"))
+        take = m.rain_mm.isna() & m.rain_mm_next.notna()
+        m.loc[take, "rain_mm"] = m.loc[take, "rain_mm_next"]
+        m.loc[take, "rain_product"] = m.loc[take, "rain_product_next"]
+        out = m[["cell_id", "window_start", "rain_mm", "rain_product"]]
+    if out is None:
+        return pd.DataFrame(columns=["cell_id", "window_start", "rain_mm", "rain_product"])
+    return out.reset_index(drop=True)

@@ -79,6 +79,11 @@ def parse_experiment(raw: Dict[str, Any]) -> ExperimentConfig:
         raise ConfigError("live inference must use the training forecast-selection rule (§2.1 rule 4)")
     if raw["rainfall_obs"]["feature_product"] == "imerg-final":
         raise ConfigError("IMERG Final is published months late and can't be a feature (§5.2)")
+    if raw["rainfall_obs"].get("label_fallback_product") not in (None, "imerg-late"):
+        raise ConfigError("the label rain fallback may only be IMERG Late (D-025)")
+    emb = raw.get("embeddings")
+    if emb is not None and int(emb.get("lag_years", 1)) < 1:
+        raise ConfigError("yearly embeddings need lag_years >= 1: a same-year layer can contain that year's floods (C4)")
     if raw["evaluation"].get("random_row_split_allowed", False):
         raise ConfigError("random row splits are not allowed (§9.1)")
 

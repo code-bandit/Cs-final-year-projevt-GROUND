@@ -67,6 +67,9 @@ Posts are leads, not evidence, until a person accepts them (D-022). From `ml/`:
    to the dates and the pilot's place names) and copy each relevant post into a CSV with three columns:
    `url`, `created_at` (as shown, with `+01:00`), `text`. Then run
    `python -m ground.pipeline social-import --file <your csv>`.
+   (December 2026: the team has no time for copying X posts by hand. X is used only if a paid
+   `X_BEARER_TOKEN` with full-archive search is obtained; otherwise posts come from Threads once App Review
+   approves keyword search.)
 2. **Make candidates.** `python -m ground.pipeline social-candidates` writes `ml/data/review/social_candidates.csv`:
    one row per post that mentions flooding and a pilot place, with the place, time and severity filled in as
    suggestions, `quality` = `low`.
@@ -80,16 +83,22 @@ Posts are leads, not evidence, until a person accepts them (D-022). From `ml/`:
 
 1. In the Meta developer dashboard, create an app with the **Access the Threads API** use case and add the
    `threads_basic` and `threads_keyword_search` permissions.
-2. For testing, add your Threads account under **App roles > Roles > Threads Tester** and accept the invitation
-   in the Threads app.
-3. Generate a token with the Graph API Explorer (it lasts 1 hour). Put it in `ground/.env` as
-   `THREADS_SHORT_TOKEN=...`, with `THREADS_APP_SECRET=...` from **App settings > Basic**, then run
-   `python -m ground.pipeline threads-token exchange`. This saves a 60-day token as `THREADS_ACCESS_TOKEN`.
-   Run `threads-token refresh` before the 60 days are up.
+2. Add your Threads account as a tester: **Use cases > Access the Threads API > Customize > Settings > Add or
+   Remove Threads Test Users**, which opens **App roles > Roles**. Click **Add People** and choose **Threads Tester**
+   (not "Tester", which needs a Facebook developer account), then enter the Threads username. Accept the invite on
+   threads.com under **Settings > Account > Website permissions > Invites**.
+3. Under the same Threads settings, add a **Redirect Callback URL** (any https address you control; we use the repo's
+   GitHub address). Put `THREADS_APP_ID`, `THREADS_APP_SECRET` (**App settings > Basic**) and the same
+   `THREADS_REDIRECT_URI` in `ground/.env`. Run `python -m ground.pipeline threads-token login-url`, open the link,
+   press **Allow**, and put the address the browser lands on into `ground/.env` as `THREADS_AUTH_CODE=...` (it
+   works for about an hour, once). Then run `threads-token code`: it saves a 60-day token as
+   `THREADS_ACCESS_TOKEN` and clears the code. Run `threads-token refresh` before the 60 days are up.
+   (A 1-hour token from Meta's token generator also works: put it in `THREADS_SHORT_TOKEN` and run
+   `threads-token exchange`.)
 4. Run `python -m ground.pipeline threads-token check`. It says whether search reaches public posts.
    **Until Meta's App Review approves `threads_keyword_search`, search covers only your own posts.** App Review
    needs a privacy policy URL, a data deletion URL, an app icon, a screencast of a keyword search, a description
-   of the use, and Business Verification.
+   of the use, and Business Verification. Drafts of all of these are in `docs/meta-app-review/`.
 
 Never copy usernames, profile names, faces or phone numbers; the tools mask handles and phone numbers in the
 text, but check anything you type yourself.
@@ -117,7 +126,9 @@ around a block.
 
 ## Where to look
 
-- Lagos State Emergency Management Agency (LASEMA) and NEMA situation reports and press releases.
+- Lagos State Emergency Management Agency (LASEMA) and NEMA public situation reports and press releases.
+  They keep no incident logs at street or ward level that they can share (checked December 2026), so do not
+  wait on a log request; use only what they publish.
 - Lagos State Ministry of the Environment / Drainage Services announcements.
 - News: Punch, Vanguard, Guardian Nigeria, Premium Times, Channels TV, TVC; search "flood" with Yaba, Akoka, Bariga, Ebute Metta, Makoko, Iwaya, Onike, Sabo, Abule-Ijesha, Igbobi, Shomolu, Pedro, Gbagada border, Herbert Macaulay Way, Murtala Muhammed Way, Ikorodu Road.
 - Public posts **only where the platform's terms allow**. Record the link, never usernames. X and Threads use the steps above; Nairaland links come from `web-search`. Facebook has no usable public search, so it is left out (D-023).
@@ -147,3 +158,10 @@ around a block.
 - One event reported by three outlets = three rows with **different** `source_group` values. A repost = same `source_group`.
 - If the place can only be placed to a district, record it as `district`. It will not be assigned to a single cell.
 - Don't decide the label yourself; the protocol does that (`docs/label_protocol.md`).
+
+## Hold-out reports found by accident
+
+Searches for training-period floods also turn up reports from the hold-out season (April–October 2026).
+Don't review them or put them in an evidence sheet. Record the link only, in `ml/data/holdout_locked/`
+(gitignored, read-only, never read by the `evidence` step), and leave it until the protocol and the
+evaluation protocol are frozen. The folder's README says when it may be opened.

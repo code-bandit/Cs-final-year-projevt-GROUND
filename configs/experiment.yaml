@@ -33,6 +33,9 @@ heat:                                                                # D-016
 rainfall_obs:
   feature_product: imerg-early  # never imerg-final for features (§5.2)
   label_product: imerg-final
+  # D-025: IMERG Final V07 ends 2025-09-30 (NASA closed the V07 Final collection there). Where Final is
+  # missing, labels use Late (no monthly gauge correction); each label records the product it used.
+  label_fallback_product: imerg-late
   antecedent_hours: [6, 24, 72]
 
 terrain:                                                             # D-013
@@ -63,6 +66,36 @@ built:                                                               # D-015
     primary_link: 7
     secondary_link: 7
     tertiary_link: 6
+
+sar:                                                                 # D-026: labels only, never a feature
+  source: planetary-computer-sentinel-1-rtc
+  use_for_labels: false           # D-026: off; "new water" showed no response to rain (validation failed)
+  grid_m: 20                      # every pass resampled onto one fixed UTM 31N grid over the pilot
+  vv_water_db: -15.0              # VV gamma0 below this = open water; pilot lagoon median ~-18.4 dB, land -4 to -6 dB (D-026)
+  permanent_share: 0.5            # water in >= half of the training-period passes = lagoon/canal, not new
+  min_obs: 5                      # pixels seen fewer times count as permanent (never "new")
+  new_water_frac: 0.02            # share of a cell's open land under new water for "new water"
+  min_new_px: 10                  # and at least 10 pixels (0.4 ha)
+  min_land_px: 200                # a pass votes only with >= 8 ha of open land seen in the cell
+  max_impervious_frac: 0.30       # double bounce: no SAR votes in more built-up cells
+  built_snapshot: "2026-03-31"    # D-015 snapshot used for that share
+
+embeddings:                                                          # D-027 (handbook C4)
+  source: alphaearth-v1-source-cooperative
+  years: [2022, 2023, 2024]       # the layers the windows can use under lag_years
+  lag_years: 2                    # Y-2 for training and hold-out alike (see D-027)
+  require_published: false        # the dataset was first released 2025-07-30; see D-027
+  n_components: 5                 # principal components fitted on training-period layers only
+  published:                      # first public release of each layer
+    2017: "2025-07-30"
+    2018: "2025-07-30"
+    2019: "2025-07-30"
+    2020: "2025-07-30"
+    2021: "2025-07-30"
+    2022: "2025-07-30"
+    2023: "2025-07-30"
+    2024: "2025-07-30"
+    2025: "2026-12-14"            # release date not confirmed; date first seen in the index
 
 features:
   require_available_at: true
@@ -97,7 +130,7 @@ labels:                                                              # D-003
   require_negative_basis: true
   qualifying_severity: 2
   dry_window_mm: 5.0
-  sar_could_flood_mm: null      # set from training data before using the SAR negative basis
+  sar_could_flood_mm: 20.0      # D-024: ETCCDI R20mm (very heavy rain day); SAR "no new water" counts as a negative only above this
 
 splits:                                                              # D-005
   train: ["2024-01-01", "2025-07-31"]
@@ -115,7 +148,7 @@ evaluation:
   random_row_split_allowed: false
   headline_on_reviewed_labels_only: true
   bootstrap_resamples: 1000
-  rainy_window_mm: null         # set on training data (§9.4)
+  rainy_window_mm: 20.0         # D-024: ETCCDI R20mm; 35 train windows (6%), 1,923 cell-windows
 
 conformal: { alpha: 0.10, class_conditional: true }                 # D-007
 

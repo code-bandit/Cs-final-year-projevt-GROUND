@@ -26,8 +26,12 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 | D-019 | API, dashboard and the run-file contract | proposed |
 | D-020 | Reviewed multilingual message templates | proposed; texts are drafts awaiting fluent-speaker review |
 | D-021 | Daily prediction job | proposed |
-| D-022 | X and Threads posts as candidate evidence | proposed |
+| D-022 | X and Threads posts as candidate evidence | proposed; Threads token works (2026-12-14), public search waits on App Review |
 | D-023 | News, agency bulletins and Nairaland as candidate evidence | proposed |
+| D-024 | Rainy-window and SAR rain thresholds (20 mm) | proposed |
+| D-025 | IMERG Late as the label-rain fallback | proposed |
+| D-026 | Sentinel-1 water detection for the SAR negative basis | built; **off** for labels (failed the rain check) |
+| D-027 | AlphaEarth embeddings, Y−2 layer | proposed |
 
 ---
 
@@ -45,6 +49,7 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
   At 7, spatial CV and the RQ3 geography test are impossible. At 9, most cells would never have evidence.
 - **Forecast resolution caveat:** the forecast models are much coarser than the cells (ECMWF 0.25° ≈ 28 km; GFS and ICON map the pilot to 1–2 grid points). In June 2024 the median within-day spread of forecast rain across cells was 0.6 mm, so weather is almost uniform across the pilot. Differences between cells must come from terrain and the built environment, which is exactly what RQ3 tests.
 - **Revisit if:** evidence locations are mostly street-precise and dense enough for resolution 9. Never change the resolution to improve a score.
+- **Official boundary, checked 2026-12-14:** none is published. OSM still has Yaba and Bariga only as points (Nominatim), GRID3 and HDX publish LGA and ward boundaries but no LCDAs, and GRID3 notes its ward data is not government-validated. The LGA proxy stays; replace it only if Lagos State publishes LCDA polygons. (Overpass's main server, overpass-api.de, now refuses queries from the development machine; use another instance for future OSM pulls.)
 
 ## D-002 Target and issue hour — proposed
 - **Decision:** flood impact in [T, T + 24 h), issued daily at 12:00 UTC (13:00 Lagos). Called "next 24 hours", never "tomorrow".
@@ -232,3 +237,33 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 - **Hold-out:** searches and leads stay inside the training period until the protocol is frozen; a wider date range is clipped, not silently extended.
 - **Trade-offs:** publication or index time is not necessarily when flooding happened, so `event_start` is a suggestion the reviewer must confirm. GDELT returns links and headlines, not article text, so a lead can look relevant and turn out not to be. Agency bulletins are written for the whole state, so many name no pilot place and are dropped. Nairaland search results are HTML pages that can change layout, so the parser skips anything it cannot read rather than guessing.
 - **Revisit if:** an outlet grants access or publishes an archive API, GDELT's terms change, or reviewers find the suggested places or severities often wrong.
+
+## D-024 Rainy-window and SAR rain thresholds — proposed (2026-12-14)
+- **Context:** §9.4 asks for every RQ2–RQ4 metric on rainy windows only, with `rainy_window_mm` set on training data; the SAR negative basis needs a "could have flooded" rain level (§6.2).
+- **Decision:** both 20 mm of observed rain in the 24-hour window: ETCCDI's R20mm "very heavy precipitation day" index, a standard climate threshold chosen without looking at labels.
+- **Training data (IMERG Final):** 35 of 577 windows (6%) and 1,923 cell-windows reach 20 mm; the cell-window 95th percentile is 24.7 mm. Development so far: 4 windows.
+- **Consequence:** rainy-window negatives can only come from SAR or reviewer-confirmed reports (dry-window negatives are below 5 mm by definition). With SAR off (D-026), the rainy stratum has no negatives yet, so RQ3 cannot be answered until reviewers confirm some "no flood" cell-windows.
+- **Revisit if:** a local gauge record suggests a different heavy-rain level for Lagos.
+
+## D-025 IMERG Late as the label-rain fallback — proposed (2026-12-14)
+- **Context:** NASA's catalogue now closes the IMERG Final V07 collection at 2025-09-30 (CMR collection end date), so October–December 2025 development windows had no label rain and no dry-window negatives.
+- **Decision:** labels use Final where it exists and IMERG Late (V07, ~14 h latency, no monthly gauge correction) otherwise. Every label records `rain_product`. Config: `rainfall_obs.label_fallback_product: imerg-late`; only Late is accepted.
+- **Check (Jul–Sep 2025, 5,005 cell-windows where both exist):** correlation 0.98, median absolute difference 0.31 mm; dry (< 5 mm) or not agrees 94.7%. Of 4,087 cell-windows Late calls dry, 89 (2.2%) were ≥ 5 mm by Final and none ≥ 20 mm.
+- **Effect:** development dry-window negatives 2,519 → 6,469 (5,115 cell-windows now use Late). Training is unchanged (all Final).
+- **Revisit if:** NASA publishes Final V08 for 2025–2026; then rerun the labels step and Late drops out automatically.
+
+## D-026 Sentinel-1 water detection for the SAR negative basis — built, off (2026-12-14)
+- **Source:** Sentinel-1 RTC on Microsoft Planetary Computer (STAC search, anonymous SAS token, COG reads; `ingest/sentinel1.py`, `pipeline sar`). 112 Sentinel-1A passes over the pilot in 2024–2025 on two tracks (05:30 UTC descending, 18:02 UTC ascending). VV resampled onto one 20 m UTM 31N grid.
+- **Method:** water = VV < −15 dB. In the pilot, lagoon pixels have median ≈ −18.4 dB and land −4 to −6 dB, so −15 separates them (77–94% of lagoon pixels below, 0% of land); −18 split the lagoon in half and was rejected. Permanent water = water in ≥ 50% of the 86 training-period passes (29% of pixels). A pass votes only in cells with ≥ 8 ha of open land seen and impervious share ≤ 0.30 (double bounce in built-up streets): 22 of 55 cells.
+- **Validation (why it is off):** if the detector saw flooding, new water would rise after heavy rain. It doesn't: median new-water share is 0.018 after < 1 mm in the previous 24 h and 0.011 after > 30 mm; change from the previous same-track pass is flat too. The 05:30 UTC pass on 3 July 2024, during a reported flood morning with 59 mm in 24 h, showed the *least* newly wet ground of any pass. Using "no new water" as a negative basis would therefore create negatives the detector can't support.
+- **Decision:** `sar.use_for_labels: false`. The step, masks and per-cell table stay so a better detector (VH, scene-adaptive thresholds, change ratio to a dry reference, or a validated flood example) can be tested with the same rain check. The protocol's SAR rule is unchanged.
+- **Hold-out:** the step refuses hold-out dates without the unlock; SAR is label evidence.
+
+## D-027 AlphaEarth embeddings, Y−2 layer — proposed (2026-12-14)
+- **Source:** Google Satellite Embedding V1 (AlphaEarth Foundations) as open COGs on Source Cooperative (CC BY 4.0; attribution "The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind."). One tile per year covers the pilot (UTM 31N, 10 m, 64 int8 bands). Only the pilot window is read (`ingest/aef.py`, `pipeline embeddings`). De-quantised as (v/127.5)²·sign(v); a cell's embedding is the mean of its ~6,000 pixel vectors, renormalised.
+- **Which layer:** layers 2017–2024 were first published on 2025-07-30; the 2025 layer is in the index but its release date is unknown (recorded as 2026-12-14, the date first seen). The strict rule "latest layer published by the issue time" would give training rows nothing, because the dataset didn't exist before July 2025.
+- **Decision:** use the **Y−2 layer** for every window (2024 windows → 2022, 2025 → 2023, 2026 hold-out → 2024). For the hold-out this also meets the publication rule (2024 layer out 2025-07-30, before 2026-04-01), and training and hold-out share the same lag. Training rows break only the publication rule, never the content rule (no same- or previous-year imagery). `require_published: false`, `lag_years: 2`; the config refuses `lag_years < 1`.
+- **Features:** 5 principal components fitted on the training-period layers only (2022, 2023), `emb_pc1..5` plus `emb_year`; for the RQ3 ablation, not the default feature set.
+- **Data:** 2022–2024 downloaded; consecutive years agree closely (median per-cell cosine 0.994 and 0.985).
+- **Limitation:** the AlphaEarth model itself was trained on imagery that overlaps our study years. Report this; the ablation shows whether embeddings add anything beyond terrain and OSM.
+

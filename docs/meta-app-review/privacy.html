@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GROUND research app: privacy policy</title>
+<style>
+  body { font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; color: #1b1f24; }
+  h1 { font-size: 1.6rem; } h2 { font-size: 1.15rem; margin-top: 2rem; }
+  table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid #d0d7de; padding: .4rem .6rem; text-align: left; vertical-align: top; }
+  .muted { color: #57606a; }
+</style>
+</head>
+<body>
+<h1>GROUND research app: privacy policy</h1>
+<p class="muted">Last updated: 14 December 2026</p>
+
+<p>GROUND is a final-year research project at Redeemer's University, Nigeria (team "Game Changers III",
+supervisor Mr. G. Falowo). It studies how to estimate flood risk for small areas of Lagos (Yaba and Bariga)
+when official flood records are scarce. This policy explains what the project's Meta app does with data
+from the Threads API.</p>
+
+<h2>What the app does</h2>
+<p>The app runs keyword searches on Threads for public posts that mention flooding together with place
+names in Yaba and Bariga (for example "Yaba flood"), limited to dates with heavy rainfall in January 2024 to
+July 2025. A member of the research team reads each post and decides whether it reports a real flood at a
+real place and time. Posts are never used automatically and never published.</p>
+
+<h2>What data we receive and keep</h2>
+<table>
+<tr><th>Data</th><th>Why</th><th>How it is kept</th></tr>
+<tr><td>Post ID, post text, post time</td><td>To read the report and date the flood</td>
+<td>In the review sheet, text is stored with @handles, phone numbers, e-mail addresses and links masked.</td></tr>
+<tr><td>Post link (permalink)</td><td>So a reviewer can open the original post</td>
+<td>Only in the review sheet on the researchers' computers. It contains the author's account name, so it is never copied into the research dataset or any report.</td></tr>
+<tr><td>Raw API responses</td><td>So searches can be repeated and checked</td>
+<td>Cached unchanged on the researchers' computers, outside any shared or public location.</td></tr>
+<tr><td>The signed-in researcher's own Threads user ID and username (threads_basic)</td><td>To check that the access token works</td>
+<td>Read when the check runs; not stored.</td></tr>
+</table>
+<p>We do <strong>not</strong> request or store author profiles, follower lists, user IDs of authors, photos or videos,
+private messages, or any data from people who have not posted publicly. We do not post, like or reply on
+anyone's behalf.</p>
+
+<h2>What ends up in the research</h2>
+<p>Only a researcher-accepted summary of a post: the date and time, a place (street or neighbourhood), a
+severity level (for example "road impassable") and a quality rating. No account names, links or post text
+are included in the research dataset, the thesis, or any publication.</p>
+
+<h2>Sharing</h2>
+<p>We do not sell, rent or share Threads data with anyone. It is not used for advertising, profiling,
+surveillance, or decisions about individuals. Access is limited to the project team and supervisor.</p>
+
+<h2>Security and retention</h2>
+<p>Data is stored on the researchers' own password-protected computers. Credentials are kept in a private
+configuration file that is never committed to code repositories. All Threads data (review sheets and raw
+responses) is deleted when the project ends, and no later than 31 December 2027.</p>
+
+<h2>Your rights and deletion</h2>
+<p>If a post of yours appears in our data and you want it removed, see our
+<a href="data-deletion.html">data deletion instructions</a>. If you delete a post on Threads, it will
+not be collected again, and on request we remove any copy we hold.</p>
+
+<h2>Contact</h2>
+<p>GROUND project team, Department of Computer Science, Redeemer's University, Ede, Osun State, Nigeria.
+E-mail: <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a></p>
+</body>
+</html>

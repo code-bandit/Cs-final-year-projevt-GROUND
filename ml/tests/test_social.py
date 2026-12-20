@@ -237,3 +237,18 @@ def test_token_refresh_and_exchange_and_dotenv(tmp_path):
     social.set_dotenv(env, "THREADS_ACCESS_TOKEN", "NEW")
     social.set_dotenv(env, "B", "2")
     assert env.read_text() == "A=1\nTHREADS_ACCESS_TOKEN=NEW\nB=2\n" and (env.stat().st_mode & 0o777) == 0o600
+
+
+def test_threads_login_link_and_code_swap():
+    url = social.threads_login_url("123", "https://example.org/cb")
+    assert url.startswith("https://threads.net/oauth/authorize?") and "client_id=123" in url
+    assert "threads_keyword_search" in url and "response_type=code" in url
+    assert social.threads_code_from("https://example.org/cb?code=AbC123&state=ground#_") == "AbC123"
+    assert social.threads_code_from(" AbC123#_ ") == "AbC123"
+    sent = {}
+
+    def post(url, data, timeout):
+        sent.update(url=url, **data)
+        return Resp({"access_token": "SHORT", "user_id": 1})
+    assert social.threads_code_token("123", "SECRET", "https://example.org/cb", "AbC123", post) == "SHORT"
+    assert sent["url"].endswith("/oauth/access_token") and sent["grant_type"] == "authorization_code"
