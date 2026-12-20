@@ -14,6 +14,7 @@ public class PredictionRun
 {
     public long RunId { get; set; }
     public DateTimeOffset IssueTime { get; set; }
+    public string Hazard { get; set; } = "flood";          // flood | heat
     public string ModelVersion { get; set; } = "";
     public string FeatureVersion { get; set; } = "";
     public DateTimeOffset StartedAt { get; set; }
@@ -28,6 +29,7 @@ public class Prediction
     public long PredictionId { get; set; }
     public long SnapshotId { get; set; }
     public string CellId { get; set; } = "";
+    public string Hazard { get; set; } = "flood";          // flood | heat
     public DateTimeOffset IssueTime { get; set; }
     public DateTimeOffset WindowStart { get; set; }
     public DateTimeOffset WindowEnd { get; set; }
@@ -128,4 +130,29 @@ public class ComprehensionTest
     public string Notes { get; set; } = "";
     public string RecordedBy { get; set; } = "";
     public DateTimeOffset At { get; set; }
+}
+
+public static class ReportStatus
+{
+    public const string New = "new", Accepted = "accepted", Rejected = "rejected";
+}
+
+/// <summary>A resident's flood report from the app (D-030). No name, phone or account is stored;
+/// the position is rounded to about 100 m. A reviewer accepts or rejects it; accepted reports are
+/// exported to the evidence sheet and go through the same checks as any other evidence.</summary>
+public class CitizenReport
+{
+    public Guid ReportId { get; set; }
+    public string Hazard { get; set; } = "flood";
+    public double Lat { get; set; }
+    public double Lon { get; set; }
+    public string PlaceText { get; set; } = "";
+    public DateTimeOffset ObservedAt { get; set; }
+    public DateTimeOffset ReceivedAt { get; set; }
+    public short Severity { get; set; }                    // 1 nuisance, 2 road impassable, 3 water in buildings
+    public string Description { get; set; } = "";          // masked: no phone numbers, e-mails or @handles
+    public string Status { get; set; } = ReportStatus.New;
+    public string? ReviewedBy { get; set; }
+    public DateTimeOffset? ReviewedAt { get; set; }
+    public string? ReviewNote { get; set; }
 }

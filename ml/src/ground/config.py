@@ -42,6 +42,7 @@ class ExperimentConfig:
     protocol_version: str
     yearly_imagery_lag_years: int
     splits: SplitConfig
+    heat_splits: Optional[SplitConfig] = None   # D-028: heat's own train/development; same hold-out and lock
 
 
 @dataclass(frozen=True)
@@ -111,6 +112,14 @@ def parse_experiment(raw: Dict[str, Any]) -> ExperimentConfig:
         missing = {"temperature_2m", "relative_humidity_2m"} - set(f["variables"])
         if missing:
             raise ConfigError(f"heat needs forecast variables {sorted(missing)}")
+    heat_splits = None
+    if heat is not None and heat.get("splits"):
+        hs = heat["splits"]
+        heat_splits = SplitConfig(
+            train=_range(hs["train"], "heat.splits.train"),
+            development=_range(hs["development"], "heat.splits.development"),
+            holdout=splits.holdout, gap_days=splits.gap_days, frozen=splits.frozen)
+        _check_split_gaps(heat_splits)
     if "best_match" in f["models"]:
         raise ConfigError("use named forecast models; best_match changes its underlying model over time")
     return ExperimentConfig(
@@ -132,6 +141,7 @@ def parse_experiment(raw: Dict[str, Any]) -> ExperimentConfig:
         protocol_version=str(lab["protocol_version"]),
         yearly_imagery_lag_years=int(raw["features"]["yearly_imagery_lag_years"]),
         splits=splits,
+        heat_splits=heat_splits,
     )
 
 

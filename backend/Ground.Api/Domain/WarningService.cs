@@ -31,15 +31,15 @@ public class WarningService(GroundDb db, TimeProvider clock, SeverityPolicy seve
             return null;                                   // nothing to warn about any more
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var draft = await db.Warnings.SingleOrDefaultAsync(
-            w => w.CellId == p.CellId && w.Hazard == "flood" && w.Status == WarningStatus.Draft, ct);
+            w => w.CellId == p.CellId && w.Hazard == p.Hazard && w.Status == WarningStatus.Draft, ct);
         var active = await db.Warnings.SingleOrDefaultAsync(
-            w => w.CellId == p.CellId && w.Hazard == "flood" && w.Status == WarningStatus.Active, ct);
+            w => w.CellId == p.CellId && w.Hazard == p.Hazard && w.Status == WarningStatus.Active, ct);
         var reason = $"model {p.ModelVersion}: risk high for window {p.WindowStart:yyyy-MM-dd HH:mm} to {p.WindowEnd:yyyy-MM-dd HH:mm} UTC";
         if (draft is null)
         {
             draft = new Warning
             {
-                WarningId = Guid.NewGuid(), CellId = p.CellId, Status = WarningStatus.Draft,
+                WarningId = Guid.NewGuid(), CellId = p.CellId, Hazard = p.Hazard, Status = WarningStatus.Draft,
                 ReplacesWarningId = active?.WarningId,
             };
             db.Warnings.Add(draft);

@@ -41,6 +41,7 @@ CREATE TABLE core.predictions (
   prediction_id BIGSERIAL PRIMARY KEY,
   snapshot_id BIGINT NOT NULL REFERENCES core.feature_snapshots,
   cell_id TEXT NOT NULL, issue_time TIMESTAMPTZ NOT NULL,
+  hazard TEXT NOT NULL DEFAULT 'flood' CHECK (hazard IN ('flood', 'heat')),
   window_start TIMESTAMPTZ NOT NULL, window_end TIMESTAMPTZ NOT NULL,
   model_version TEXT NOT NULL, feature_version TEXT NOT NULL,
   score REAL NOT NULL,
@@ -51,12 +52,13 @@ CREATE TABLE core.predictions (
   data_freshness JSONB NOT NULL,                           -- per-source age and status
   drivers JSONB NOT NULL DEFAULT '[]',                     -- top SHAP drivers shown with the prediction (D-018)
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (cell_id, issue_time, model_version)
+  UNIQUE (cell_id, hazard, issue_time, model_version)
 );
 
 CREATE TABLE core.prediction_runs (                        -- one row per import of a daily run (§11.1)
   run_id BIGSERIAL PRIMARY KEY,
   issue_time TIMESTAMPTZ NOT NULL,
+  hazard TEXT NOT NULL DEFAULT 'flood' CHECK (hazard IN ('flood', 'heat')),
   model_version TEXT NOT NULL, feature_version TEXT NOT NULL,
   started_at TIMESTAMPTZ NOT NULL, finished_at TIMESTAMPTZ,
   status TEXT NOT NULL CHECK (status IN ('running','succeeded','failed')),
@@ -142,3 +144,17 @@ CREATE TABLE review.comprehension_tests (                  -- RQ5: residents who
 CREATE INDEX ON core.cells USING GIST (geom);
 CREATE INDEX ON labels.evidence USING GIST (geom);
 CREATE INDEX ON core.predictions (issue_time DESC, cell_id);
+
+-- Resident flood reports from the app (D-030): no name, phone or account; position rounded to ~100 m.
+CREATE TABLE review.citizen_reports (
+  report_id UUID PRIMARY KEY,
+  hazard TEXT NOT NULL DEFAULT 'flood' CHECK (hazard = 'flood'),
+  lat DOUBLE PRECISION NOT NULL, lon DOUBLE PRECISION NOT NULL,
+  place_text TEXT NOT NULL DEFAULT '',
+  observed_at TIMESTAMPTZ NOT NULL, received_at TIMESTAMPTZ NOT NULL,
+  severity SMALLINT NOT NULL CHECK (severity BETWEEN 1 AND 3),
+  description TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','accepted','rejected')),
+  reviewed_by TEXT, reviewed_at TIMESTAMPTZ, review_note TEXT
+);
+CREATE INDEX ON review.citizen_reports (status, received_at);

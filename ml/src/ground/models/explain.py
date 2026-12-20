@@ -58,6 +58,8 @@ def phrase(feature: str, value) -> str:
     t = PHRASE.get(feature)
     if t is None:
         return feature.replace("_", " ")
+    if "{" not in t:
+        return t                                   # a term with no single input value (the GNN term)
     if value is None or (isinstance(value, float) and np.isnan(value)):
         return t.split(":")[0].split("{")[0].strip() + " (no data)"
     return t.format(v=float(value), p=100 * float(value))

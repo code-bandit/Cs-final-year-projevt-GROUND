@@ -128,6 +128,37 @@ def sample_for_review(labels: pd.DataFrame, cells: pd.DataFrame, n: int, seed: i
     return out
 
 
+def active_learning_sample(labels: pd.DataFrame, cells: pd.DataFrame, n: int, seed: int = 0,
+                           model_p: Optional[pd.Series] = None, max_per_window: int = 3,
+                           exclude_splits: Iterable[str] = ("holdout",)) -> pd.DataFrame:
+    """Active learning (slides; D-029): send reviewers the cell-windows a label would help most.
+    Priority is the larger of (a) the label model's uncertainty, 1 - |2p - 1|, and (b) how far the
+    trained model's probability is from the weak label, where model_p is given. Evidence labels and
+    rows every LF abstained on are skipped. Picks go round-robin over CV blocks with at most
+    `max_per_window` per issue window, so one storm or one area can't fill the batch."""
+    pool = labels[~labels.split.isin(list(exclude_splits)) & labels.split.notna()].merge(
+        cells[["cell_id", "cv_block", "centroid_lat", "centroid_lon"]], on="cell_id")
+    if "label_source" in pool:
+        pool = pool[pool.label_source == "weak"]
+    lp = pd.to_numeric(pool.get("label_prob", pd.Series(np.nan, index=pool.index)), errors="coerce")
+    pool = pool[lp.notna()].assign(label_prob=lp[lp.notna()])
+    unc = 1 - (2 * pool.label_prob - 1).abs()
+    if model_p is not None:
+        mp = model_p.reindex(pd.MultiIndex.from_frame(pool[["cell_id", "window_start"]])).to_numpy(dtype=float)
+        dis = np.abs(np.nan_to_num(mp, nan=pool.label_prob.to_numpy()) - pool.label.astype(float).to_numpy())
+        unc = np.maximum(unc.to_numpy(), dis)
+        pool = pool.assign(model_p=mp)
+    rng = np.random.default_rng(seed)
+    pool = pool.assign(priority=np.round(np.asarray(unc, dtype=float), 3), _r=rng.random(len(pool)))
+    pool = pool.sort_values(["priority", "_r"], ascending=[False, True])
+    pool = pool[pool.groupby("window_start").cumcount() < max_per_window]
+    pool = pool.assign(_rank=pool.groupby("cv_block").cumcount()).sort_values(["_rank", "priority", "_r"],
+                                                                               ascending=[True, False, True])
+    out = pool.head(n).drop(columns=["_r", "_rank"]).reset_index(drop=True)
+    out.insert(0, "review_id", [f"A{i + 1:04d}" for i in range(len(out))])
+    return out
+
+
 def reviewer_sheet(sample: pd.DataFrame, evidence: pd.DataFrame, seed: int) -> pd.DataFrame:
     """The blind sheet: evidence and rain shown, protocol label hidden, order shuffled per reviewer."""
     ev = evidence[evidence.cell_id.notna()].reset_index(drop=True)

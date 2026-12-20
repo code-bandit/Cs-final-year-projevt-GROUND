@@ -27,7 +27,8 @@ public class ImportService(GroundDb db, WarningService warnings, TimeProvider cl
         [property: JsonPropertyName("freshness")] JsonElement Freshness,
         [property: JsonPropertyName("cells")] List<CellRow> Cells,
         [property: JsonPropertyName("predictions")] List<PredictionRow> Predictions,
-        [property: JsonPropertyName("labels")] List<LabelRow>? Labels);
+        [property: JsonPropertyName("labels")] List<LabelRow>? Labels,
+        [property: JsonPropertyName("hazard")] string? Hazard = null);   // absent in older files = flood
 
     public record CellRow([property: JsonPropertyName("cell_id")] string CellId,
                           [property: JsonPropertyName("grid_version")] string GridVersion,
@@ -54,12 +55,16 @@ public class ImportService(GroundDb db, WarningService warnings, TimeProvider cl
         [property: JsonPropertyName("protocol_version")] string ProtocolVersion);
 
     static readonly string[] Categories = { "low", "review", "high", "insufficient_data" };
+    static readonly string[] Hazards = { "flood", "heat" };
 
     public async Task<(int predictions, int skipped, int drafts)> Import(RunFile run, CancellationToken ct = default)
     {
         foreach (var p in run.Predictions)
             if (!Categories.Contains(p.RiskCategory))
                 throw new InvalidDataException($"unknown risk_category {p.RiskCategory} for {p.CellId}");
+        var hazard = run.Hazard ?? "flood";
+        if (!Hazards.Contains(hazard))
+            throw new InvalidDataException($"unknown hazard {hazard}");
         if (run.WindowEnd - run.WindowStart != TimeSpan.FromHours(24) || run.WindowStart != run.IssueTime)
             throw new InvalidDataException("the window must be [issue_time, issue_time + 24 h) (§2)");
 
@@ -73,18 +78,18 @@ public class ImportService(GroundDb db, WarningService warnings, TimeProvider cl
                 db.Cells.Add(new Cell { CellId = c.CellId, GridVersion = c.GridVersion, AreaName = c.AreaName });
             var r = new PredictionRun
             {
-                IssueTime = run.IssueTime, ModelVersion = run.ModelVersion, FeatureVersion = run.FeatureVersion,
+                IssueTime = run.IssueTime, Hazard = hazard, ModelVersion = run.ModelVersion, FeatureVersion = run.FeatureVersion,
                 StartedAt = now, Status = "running", Freshness = run.Freshness.GetRawText(),
             };
             db.Runs.Add(r);
-            var existing = await db.Predictions.Where(p => p.IssueTime == run.IssueTime && p.ModelVersion == run.ModelVersion)
+            var existing = await db.Predictions.Where(p => p.IssueTime == run.IssueTime && p.Hazard == hazard && p.ModelVersion == run.ModelVersion)
                 .Select(p => p.CellId).ToListAsync(ct);
             foreach (var p in run.Predictions)
             {
                 if (existing.Contains(p.CellId)) { skipped++; continue; }
                 var e = new Prediction
                 {
-                    CellId = p.CellId, IssueTime = run.IssueTime, WindowStart = run.WindowStart, WindowEnd = run.WindowEnd,
+                    CellId = p.CellId, Hazard = hazard, IssueTime = run.IssueTime, WindowStart = run.WindowStart, WindowEnd = run.WindowEnd,
                     ModelVersion = run.ModelVersion, FeatureVersion = run.FeatureVersion, Score = p.Score,
                     Probability = p.Probability, ConformalSet = p.ConformalSet, EmptySet = p.EmptySet,
                     RiskCategory = p.RiskCategory, Drivers = p.Drivers.GetRawText(),
@@ -97,12 +102,12 @@ public class ImportService(GroundDb db, WarningService warnings, TimeProvider cl
             foreach (var l in run.Labels ?? new())
             {
                 var dup = await db.Labels.AnyAsync(x => x.CellId == l.CellId && x.WindowStart == l.WindowStart &&
-                                                        x.Hazard == "flood" && x.Method == l.Method &&
+                                                        x.Hazard == hazard && x.Method == l.Method &&
                                                         x.ProtocolVersion == l.ProtocolVersion, ct);
                 if (!dup)
                     db.Labels.Add(new Label
                     {
-                        CellId = l.CellId, WindowStart = l.WindowStart, WindowEnd = l.WindowEnd, Value = l.Label,
+                        CellId = l.CellId, WindowStart = l.WindowStart, WindowEnd = l.WindowEnd, Hazard = hazard, Value = l.Label,
                         NegativeBasis = l.NegativeBasis, Method = l.Method, EvidenceIds = l.EvidenceIds ?? Array.Empty<long>(),
                         ProtocolVersion = l.ProtocolVersion,
                     });

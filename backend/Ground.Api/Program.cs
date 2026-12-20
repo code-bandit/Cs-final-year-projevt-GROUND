@@ -29,6 +29,16 @@ var templateFile = Path.Combine(builder.Environment.ContentRootPath,
     builder.Configuration["Templates:File"] ?? "../../configs/message_templates.csv");
 builder.Services.AddSingleton(TemplateCatalog.Load(templateFile));
 builder.Services.AddScoped<MessageService>();
+builder.Services.AddSingleton(sp => new ReportLimiter(sp.GetRequiredService<TimeProvider>(),
+    builder.Configuration.GetValue("Reports:PerClientPerHour", 10)));
+// Advisor (D-031): answers from configs/advisor/*.md and active warnings; Claude when a key is set.
+builder.Services.AddSingleton(AdvisorKnowledge.Load(Path.Combine(builder.Environment.ContentRootPath,
+    builder.Configuration["Advisor:KnowledgeDir"] ?? "../../configs/advisor")));
+builder.Services.AddScoped<AdvisorService>();
+builder.Services.AddSingleton(sp => new AdvisorLimiter(sp.GetRequiredService<TimeProvider>(),
+    builder.Configuration.GetValue("Advisor:PerClientPerHour", 30)));
+// The resident app (Expo) calls /public/* only; browsers need CORS for the Expo web build.
+builder.Services.AddCors(o => o.AddPolicy("app", p => p.AllowAnyOrigin().AllowAnyHeader().WithMethods("GET", "POST")));
 if (builder.Configuration.GetValue("Warnings:RunExpiryJob", true))
     builder.Services.AddHostedService<ExpiryJob>();
 
@@ -69,9 +79,11 @@ if (provider != "postgres")
         await DemoSeed.Run(db, builder.Configuration, scope.ServiceProvider.GetRequiredService<WarningService>());
 }
 
+app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 Endpoints.Map(app);
+PublicEndpoints.Map(app);
 app.Run();
 
 public partial class Program;   // for WebApplicationFactory in the tests

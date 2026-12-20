@@ -44,3 +44,7 @@ tr.static { cursor: default; }
 .status.ok { background: #c8ebcf; } .status.wait { background: #eceff3; } .status.bad { background: #f8c9c9; }
 .messages { margin: 4px 0 12px; padding: 8px 10px; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
 .messages div { margin: 4px 0; }
+
+.hazards { display: flex; gap: 6px; margin: 0 0 8px; }
+.hazards button { padding: 4px 14px; border: 1px solid #c9c9c9; background: #fff; border-radius: 14px; cursor: pointer; }
+.hazards button.on { background: #1d3557; color: #fff; border-color: #1d3557; }

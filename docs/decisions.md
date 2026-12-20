@@ -32,6 +32,10 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 | D-025 | IMERG Late as the label-rain fallback | proposed |
 | D-026 | Sentinel-1 water detection for the SAR negative basis | built; **off** for labels (failed the rain check) |
 | D-027 | AlphaEarth embeddings, Y−2 layer | proposed |
+| D-028 | Heat labels: training 90th percentile, own train/development split, pooled calibration | proposed (team chose the percentile 2026-12-20) |
+| D-029 | Weak flood labels (Snorkel-style label model) and active learning | proposed (team chose weak labels 2026-12-20) |
+| D-030 | Resident app and resident flood reports | proposed |
+| D-031 | Multilingual advisor (retrieval + Claude) | proposed; knowledge base awaiting review |
 
 ---
 
@@ -266,4 +270,28 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 - **Features:** 5 principal components fitted on the training-period layers only (2022, 2023), `emb_pc1..5` plus `emb_year`; for the RQ3 ablation, not the default feature set.
 - **Data:** 2022–2024 downloaded; consecutive years agree closely (median per-cell cosine 0.994 and 0.985).
 - **Limitation:** the AlphaEarth model itself was trained on imagery that overlaps our study years. Report this; the ablation shows whether embeddings add anything beyond terrain and OSM.
+
+## D-028 Heat labels, heat split and pooled calibration — proposed (2026-12-20)
+- **Context:** heat labels abstained because no danger level had been agreed (D-016). Observed ERA5-Land daily maximum wet-bulb in the pilot never exceeds about 27.8 °C in 2024–2025, so any fixed level from the literature (28 °C and above) gives no positives.
+- **Level:** until local experts agree a fixed level (`heat.danger_wetbulb_c`, which overrides), a cell-window is a heat event when its observed maximum wet-bulb reaches the **90th percentile of the training season** (`danger_wetbulb_percentile: 90`), computed on training windows only: 27.22 °C. This is a relative ("unusually hot for here") definition, like percentile heatwave indices (ETCCDI TX90p), not a physiological limit; say so in the thesis.
+- **Split:** Lagos heat peaks February–May; the shared development season (Aug–Dec 2025) had 2 heat days. Heat uses its own split, `heat.splits`: train 2024, development 2025-01-08..2025-12-31 (7-day gap), hold-out, gap rule and lock shared with flood. Train: 1,963 positive / 18,112 negative; development: 16 / 19,619 (2025 was cooler than 2024).
+- **Calibration:** with 16 development positives, time-fold calibration and class-conditional conformal are not estimable (q̂ = 1, every cell "Watch"). When development has fewer than `conformal.min_dev_cases_per_class` (50) cases of a class, calibration and conformal pool the training season's **out-of-fold** stack predictions (each row predicted by models that never saw it) with development. Result: per-class coverage 0.900 (impact) and 0.900 (no impact) at α = 0.10. Pooled rows include the meta-learner's own training data, so coverage is slightly optimistic; the hold-out is the real test.
+- **Limitation:** ERA5-Land is ~9 km; most windows have 4 distinct values over 55 cells, so heat labels are close to area-wide.
+
+## D-029 Weak flood labels and active learning — proposed (2026-12-20)
+- **Context:** no verified flood evidence exists for 2024–2025 in the pilot (news rarely names streets; agencies have no shareable logs; X needs a paid API; Threads waits on App Review), so the flood models had no positives. The slides specify a Snorkel label model.
+- **Decision:** `labels/weak.py`. Seven labelling functions vote from label-side data only (observed IMERG rain, static terrain and paving, accepted evidence — never forecasts): dry window (< 5 mm) → no flood; 5–20 mm → no flood; ≥ 20 mm on low ground (low-HAND share ≥ training 75th percentile) → flood; ≥ 20 mm on heavily paved ground (impervious ≥ training 75th percentile) → flood; ≥ 50 mm anywhere → flood; ≥ 20 mm (< 50 mm) on high ground → no flood; accepted evidence → its label.
+- **Label model:** the data-programming model behind Snorkel (Ratner et al. 2016): each LF has one accuracy, kept above chance, learnt by EM on the training season; class balance fixed at 0.5 (Snorkel's default), because one-sided LFs that rarely conflict cannot identify it (learning it drove P(flood) to 0; a Dawid–Skene model with class-specific rates collapsed into "rained / didn't rain"). P(flood) ≥ 0.5 → 1. Evidence always overrides. Result: train 1,076 flood / 30,387 no flood (3.4 %), development 263 / 7,640.
+- **What the labels mean:** "rain and ground conditions the rules associate with flooding", not verified floods. Metrics against them measure agreement with the rules, not real detection; the thesis must say this, and the hold-out still needs evidence.
+- **Active learning:** `review-sample --strategy uncertainty` sends reviewers the weak-labelled cell-windows with the highest priority = max(label-model uncertainty 1 − |2p − 1|, |stack probability − weak label|), round-robin over CV blocks, at most 3 per issue window. Reviewed labels then replace weak ones through the existing review tools (§6.5).
+
+## D-030 Resident app and resident flood reports — proposed (2026-12-20)
+- **App:** Expo React Native (`mobile/`), four tabs: active warnings, report a flood, ask the advisor, about. It calls only `/public/*`. It shows **only warnings an operator has activated**, with message text only where two reviewers approved it (§11.4); model scores, drafts and labels stay in the dashboard. Every screen says it is a test build, not an official warning service.
+- **Reports:** `POST /public/reports` — position (refused outside the pilot), time seen (last 7 days), severity 1–3 on the evidence scale, optional place and description. No account, name or phone; position rounded to 3 decimals (~100 m); phone numbers, e-mails, links and @handles masked; 10 per client per hour. Reviewers accept or reject each in the dashboard with a note; accepted reports export as evidence rows (`source_type=other`, `source_group=resident_report`, `quality=low`, `location_precision=street`) and go through the normal evidence checks. Nothing becomes a label without a reviewer.
+- **Ethics:** collecting reports from residents needs the ethics approval already pending; until then, testers only.
+
+## D-031 Multilingual advisor — proposed (2026-12-20)
+- **Decision:** `POST /public/advisor` answers from `configs/advisor/*.md` (one passage per `## ` section, BM25 retrieval, top 4) and the active warnings only. With an Anthropic API key (`ANTHROPIC_API_KEY` or `Anthropic:ApiKey`) Claude (`claude-opus-5-5`, low effort, server-side refusal fallback) writes a short answer in English, Pidgin or Yoruba under a system prompt that forbids inventing warnings, numbers or doses and puts "call 112 or 767" first for emergencies; non-English answers are labelled machine-translated and unreviewed. Without a key, or if the call fails or is refused, it returns the retrieved passages in English. Sources are listed with every answer; 30 questions per client per hour.
+- **Before residents use it:** two reviewers check the knowledge base against LASEMA, NEMA and Lagos State Ministry of Health guidance (`configs/advisor/README.md`), the same rule as warning messages.
+- **Cost:** each answered question is one API call; `Advisor:Model` can be set to a cheaper model.
 

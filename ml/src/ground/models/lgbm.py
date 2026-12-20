@@ -37,7 +37,7 @@ def monotone_vector(features: Sequence[str], hazard: str) -> List[int]:
 
 def make_model(params: Dict, monotone: Sequence[int], pos_weight: float, seed: int = 0) -> lgb.LGBMClassifier:
     return lgb.LGBMClassifier(**BASE, **params, monotone_constraints=list(monotone),
-                              monotone_constraints_method="advanced", scale_pos_weight=pos_weight,
+                              monotone_constraints_method="basic", scale_pos_weight=pos_weight,
                               random_state=seed, n_jobs=1)
 
 

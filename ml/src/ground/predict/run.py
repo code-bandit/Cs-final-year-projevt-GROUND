@@ -132,7 +132,7 @@ def predict_day(day: pd.DataFrame, model, conformal_bundle: Optional[Dict], fres
 
 
 def run_file(issue_time: pd.Timestamp, window_hours: int, version: str, feature_version: str, grid_version: str,
-             preds: pd.DataFrame, fresh: Dict[str, Freshness], cell_ids: List[str]) -> Dict:
+             preds: pd.DataFrame, fresh: Dict[str, Freshness], cell_ids: List[str], hazard: str = "flood") -> Dict:
     """The JSON contract read by the C# ImportService."""
     fresh_d = {k: v.as_dict() for k, v in fresh.items()}
 
@@ -140,6 +140,7 @@ def run_file(issue_time: pd.Timestamp, window_hours: int, version: str, feature_
         return None if x is None or (isinstance(x, float) and np.isnan(x)) else round(float(x), 5)
 
     return {
+        "hazard": hazard,
         "issue_time": issue_time.isoformat(),
         "window_start": issue_time.isoformat(),
         "window_end": (issue_time + pd.Timedelta(hours=window_hours)).isoformat(),

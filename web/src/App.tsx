@@ -1,10 +1,10 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError, lagos } from "./api";
-import type { Label, Meta, Prediction, User, Warning, WarningEvent } from "./api";
+import type { CitizenReport, Hazard, Label, Meta, Prediction, User, Warning, WarningEvent } from "./api";
 import { LEVEL_COLOUR, MapView } from "./MapView";
 import { Templates, WarningMessages } from "./Templates";
 
-type Tab = "predictions" | "warnings" | "review" | "templates";
+type Tab = "predictions" | "warnings" | "review" | "reports" | "templates";
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -45,12 +45,15 @@ function Dashboard({ user, onOut }: { user: User; onOut: () => void }) {
   return (
     <div className="app">
       <header>
-        <div className="brand">GROUND · flood impact (pilot: Yaba–Bariga)</div>
+        <div className="brand">GROUND · flood and heat impact (pilot: Yaba–Bariga)</div>
         <nav>
           <button className={tab === "predictions" ? "on" : ""} onClick={() => setTab("predictions")}>Predictions</button>
           <button className={tab === "warnings" ? "on" : ""} onClick={() => setTab("warnings")}>Warnings</button>
           {user.role === "reviewer" && (
             <button className={tab === "review" ? "on" : ""} onClick={() => setTab("review")}>Review queue</button>
+          )}
+          {user.role === "reviewer" && (
+            <button className={tab === "reports" ? "on" : ""} onClick={() => setTab("reports")}>Resident reports</button>
           )}
           <button className={tab === "templates" ? "on" : ""} onClick={() => setTab("templates")}>Messages</button>
         </nav>
@@ -62,6 +65,7 @@ function Dashboard({ user, onOut }: { user: User; onOut: () => void }) {
       {tab === "predictions" && <Predictions onMeta={setMeta} />}
       {tab === "warnings" && <Warnings user={user} onMeta={setMeta} />}
       {tab === "review" && <ReviewQueue onMeta={setMeta} />}
+      {tab === "reports" && <Reports />}
       {tab === "templates" && <Templates user={user} onMeta={setMeta} />}
     </div>
   );
@@ -71,9 +75,14 @@ function MetaBanner({ meta }: { meta: Meta | null }) {
   if (!meta) return null;
   const fresh = Object.entries(meta.dataFreshness ?? {});
   const demo = meta.modelVersion?.startsWith("demo");
+  const replay = meta.modelVersion?.match(/^replay-(\d{4})(\d{2})(\d{2})/);
   return (
-    <section className={`banner ${demo ? "demo" : ""}`}>
-      <strong>{demo ? "DEMO DATA, NOT A MODEL. " : ""}{meta.notice}</strong>
+    <section className={`banner ${demo || replay ? "demo" : ""}`}>
+      <strong>
+        {demo ? "DEMO DATA, NOT A MODEL. " : ""}
+        {replay ? `TEST REPLAY: the trained model on the weather of ${replay[3]}/${replay[2]}/${replay[1]}, re-dated to today. ` : ""}
+        {meta.notice}
+      </strong>
       <span>Issued {lagos(meta.issueTime)}</span>
       <span>Window {lagos(meta.windowStart)} → {lagos(meta.windowEnd)}</span>
       <span>Model {meta.modelVersion ?? "–"}</span>
@@ -93,16 +102,17 @@ type SortKey = "score" | "level" | "cellId";
 const LEVEL_ORDER = { Warning: 0, Watch: 1, "Insufficient data": 2, "No alert": 3 } as const;
 
 function Predictions({ onMeta }: { onMeta: (m: Meta) => void }) {
+  const [hazard, setHazard] = useState<Hazard>("flood");
   const [rows, setRows] = useState<Prediction[]>([]);
   const [sel, setSel] = useState<string | null>(null);
   const [sort, setSort] = useState<SortKey>("level");
   const [history, setHistory] = useState<Prediction[]>([]);
   useEffect(() => {
-    api.predictions().then((r) => { setRows(r.data); onMeta(r.meta); });
-  }, [onMeta]);
+    api.predictions(hazard).then((r) => { setRows(r.data); onMeta(r.meta); });
+  }, [onMeta, hazard]);
   useEffect(() => {
-    if (sel) api.history(sel).then((r) => setHistory(r.data));
-  }, [sel]);
+    if (sel) api.history(sel, hazard).then((r) => setHistory(r.data));
+  }, [sel, hazard]);
   const sorted = useMemo(() => {
     const r = [...rows];
     if (sort === "score") r.sort((a, b) => b.score - a.score);
@@ -113,10 +123,20 @@ function Predictions({ onMeta }: { onMeta: (m: Meta) => void }) {
   const counts = useMemo(() => rows.reduce<Record<string, number>>((c, p) => ({ ...c, [p.level]: (c[p.level] ?? 0) + 1 }), {}), [rows]);
   const current = rows.find((p) => p.cellId === sel) ?? null;
   const onSelect = useCallback((c: string) => setSel(c), []);
-  if (!rows.length) return <p className="empty">No predictions yet. The daily job hasn't produced a run.</p>;
+  const picker = (
+    <div className="hazards">
+      {(["flood", "heat"] as Hazard[]).map((h) => (
+        <button key={h} className={hazard === h ? "on" : ""} onClick={() => { setHazard(h); setSel(null); }}>
+          {h === "flood" ? "Flood" : "Heat"}
+        </button>
+      ))}
+    </div>
+  );
+  if (!rows.length) return <>{picker}<p className="empty">No {hazard} predictions yet. The daily job hasn't produced a run.</p></>;
   return (
     <main className="split">
       <div>
+        {picker}
         <div className="legend">
           {(Object.keys(LEVEL_COLOUR) as (keyof typeof LEVEL_COLOUR)[]).map((l) => (
             <span key={l}><i style={{ background: LEVEL_COLOUR[l] }} /> {l} ({counts[l] ?? 0})</span>
@@ -254,6 +274,61 @@ function Warnings({ user, onMeta }: { user: User; onMeta: (m: Meta) => void }) {
 }
 
 // ---------------------------------------------------------------- review queue
+
+const SEVERITY_TEXT = { 1: "1 nuisance", 2: "2 road impassable", 3: "3 water in buildings" } as const;
+
+function Reports() {
+  const [status, setStatus] = useState("new");
+  const [rows, setRows] = useState<CitizenReport[]>([]);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [msg, setMsg] = useState("");
+  const load = useCallback(() => { api.reports(status).then(setRows).catch((e) => setMsg(String(e.message ?? e))); }, [status]);
+  useEffect(load, [load]);
+  const decide = (r: CitizenReport, d: "accept" | "reject") =>
+    api.reviewReport(r.reportId, d, notes[r.reportId] ?? "")
+      .then(() => { setMsg(`Report ${d}ed.`); load(); })
+      .catch((e) => setMsg(String(e.message ?? e)));
+  return (
+    <main className="single">
+      <p className="muted">
+        Reports sent from the resident app. Check each against rain on that day and the place before accepting.
+        Accepted reports become evidence rows: <a href={api.evidenceCsvUrl}>download evidence CSV</a> and save it in
+        ml/data/raw/evidence/, then run the evidence and labels steps.
+      </p>
+      <div className="sortbar">
+        {["new", "accepted", "rejected"].map((s) => (
+          <button key={s} className={status === s ? "on" : ""} onClick={() => setStatus(s)}>{s}</button>
+        ))}
+      </div>
+      {msg && <p className="muted">{msg}</p>}
+      {!rows.length && <p className="empty">No {status} reports.</p>}
+      <table>
+        <thead><tr><th>Seen (Lagos)</th><th>Place</th><th>Position</th><th>Severity</th><th>Description</th><th>Decision</th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.reportId}>
+              <td>{lagos(r.observedAt)}</td>
+              <td>{r.placeText || "–"}</td>
+              <td><a href={`https://www.openstreetmap.org/?mlat=${r.lat}&mlon=${r.lon}#map=17/${r.lat}/${r.lon}`} target="_blank" rel="noreferrer">{r.lat.toFixed(3)}, {r.lon.toFixed(3)}</a></td>
+              <td>{SEVERITY_TEXT[r.severity]}</td>
+              <td>{r.description || "–"}</td>
+              <td>
+                {r.status === "new" ? (
+                  <>
+                    <input placeholder="one-line note" value={notes[r.reportId] ?? ""}
+                           onChange={(e) => setNotes({ ...notes, [r.reportId]: e.target.value })} />
+                    <button onClick={() => decide(r, "accept")}>Accept</button>
+                    <button onClick={() => decide(r, "reject")}>Reject</button>
+                  </>
+                ) : `${r.status} by ${r.reviewedBy}: ${r.reviewNote}`}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </main>
+  );
+}
 
 function ReviewQueue({ onMeta }: { onMeta: (m: Meta) => void }) {
   const [rows, setRows] = useState<Label[]>([]);

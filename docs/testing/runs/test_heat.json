@@ -1,0 +1,2573 @@
+{
+ "hazard": "heat",
+ "issue_time": "2026-12-20T12:00:00+00:00",
+ "window_start": "2026-12-20T12:00:00+00:00",
+ "window_end": "2026-12-21T12:00:00+00:00",
+ "model_version": "replay-20250331-stack-wx-v2-2f3ce89f",
+ "feature_version": "wx-v2",
+ "freshness": {
+  "forecast": {
+   "age_hours": 0.0,
+   "max_hours": 36.0,
+   "status": "ok",
+   "required": true
+  },
+  "imerg-early": {
+   "age_hours": 4.0,
+   "max_hours": 12.0,
+   "status": "ok",
+   "required": true
+  }
+ },
+ "cells": [
+  {
+   "cell_id": "88589c9801fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9803fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9805fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9807fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9809fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c980bfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c980dfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c981dfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9821fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9823fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9825fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9827fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9829fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c982bfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c982dfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9841fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9843fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9845fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9847fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9849fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c984bfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c984dfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9851fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9855fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9857fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9859fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c985dfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9861fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9863fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9867fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9869fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c986bfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c990bfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9911fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9913fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9919fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c991bfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c991dfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9957fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c99cdfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a05fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a21fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a23fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a27fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a29fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a2bfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a31fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a33fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a35fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a37fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a39fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a3bfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a3dfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9b13fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9b1bfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  }
+ ],
+ "predictions": [
+  {
+   "cell_id": "88589c9801fffff",
+   "score": 0.82625,
+   "probability": 0.16711,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.75
+    },
+    {
+     "feature": "neighbours_gnn",
+     "text": "water and traffic from neighbouring cells (drainage and road network)",
+     "contribution": 0.353
+    },
+    {
+     "feature": "built_road_km_per_km2",
+     "text": "4 km of road per km\u00b2",
+     "contribution": 0.282
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9803fffff",
+   "score": 0.72767,
+   "probability": 0.11472,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.763
+    },
+    {
+     "feature": "built_road_km_per_km2",
+     "text": "0 km of road per km\u00b2",
+     "contribution": 0.296
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.099
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9805fffff",
+   "score": 0.87288,
+   "probability": 0.20955,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.749
+    },
+    {
+     "feature": "built_road_km_per_km2",
+     "text": "7 km of road per km\u00b2",
+     "contribution": 0.315
+    },
+    {
+     "feature": "neighbours_gnn",
+     "text": "water and traffic from neighbouring cells (drainage and road network)",
+     "contribution": 0.186
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9807fffff",
+   "score": 0.82914,
+   "probability": 0.16926,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.765
+    },
+    {
+     "feature": "built_road_km_per_km2",
+     "text": "0 km of road per km\u00b2",
+     "contribution": 0.3
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.132
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9809fffff",
+   "score": 0.64772,
+   "probability": 0.08892,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.739
+    },
+    {
+     "feature": "phy_hand_median",
+     "text": "typical height above drainage 2.7 m",
+     "contribution": 0.108
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.107
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c980bfffff",
+   "score": 0.68814,
+   "probability": 0.10078,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.761
+    },
+    {
+     "feature": "built_road_km_per_km2",
+     "text": "0 km of road per km\u00b2",
+     "contribution": 0.313
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.103
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c980dfffff",
+   "score": 0.74546,
+   "probability": 0.12197,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.743
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.14
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.13
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c981dfffff",
+   "score": 0.78838,
+   "probability": 0.14291,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.763
+    },
+    {
+     "feature": "neighbours_gnn",
+     "text": "water and traffic from neighbouring cells (drainage and road network)",
+     "contribution": 0.303
+    },
+    {
+     "feature": "built_road_km_per_km2",
+     "text": "0 km of road per km\u00b2",
+     "contribution": 0.296
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9821fffff",
+   "score": 0.70907,
+   "probability": 0.10782,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.759
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.128
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.112
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9823fffff",
+   "score": 0.7652,
+   "probability": 0.13092,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.764
+    },
+    {
+     "feature": "built_road_km_per_km2",
+     "text": "1 km of road per km\u00b2",
+     "contribution": 0.269
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.137
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9825fffff",
+   "score": 0.63007,
+   "probability": 0.08433,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.752
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.139
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.116
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9827fffff",
+   "score": 0.83794,
+   "probability": 0.17613,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.762
+    },
+    {
+     "feature": "built_road_km_per_km2",
+     "text": "5 km of road per km\u00b2",
+     "contribution": 0.331
+    },
+    {
+     "feature": "neighbours_gnn",
+     "text": "water and traffic from neighbouring cells (drainage and road network)",
+     "contribution": 0.184
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9829fffff",
+   "score": 0.6983,
+   "probability": 0.10411,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.761
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.128
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.114
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c982bfffff",
+   "score": 0.86036,
+   "probability": 0.19626,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.764
+    },
+    {
+     "feature": "built_road_km_per_km2",
+     "text": "0 km of road per km\u00b2",
+     "contribution": 0.3
+    },
+    {
+     "feature": "neighbours_gnn",
+     "text": "water and traffic from neighbouring cells (drainage and road network)",
+     "contribution": 0.198
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c982dfffff",
+   "score": 0.74995,
+   "probability": 0.12392,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.764
+    },
+    {
+     "feature": "phy_hand_median",
+     "text": "typical height above drainage 2.5 m",
+     "contribution": 0.166
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.137
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9841fffff",
+   "score": 0.61498,
+   "probability": 0.08064,
+   "conformal_set": [
+    0,
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "review",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.739
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.101
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.089
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9843fffff",
+   "score": 0.56286,
+   "probability": 0.06933,
+   "conformal_set": [
+    0,
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "review",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.736
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.101
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.098
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9845fffff",
+   "score": 0.69527,
+   "probability": 0.1031,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.747
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.173
+    },
+    {
+     "feature": "phy_elev_mean",
+     "text": "mean elevation 7.8 m",
+     "contribution": 0.162
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9847fffff",
+   "score": 0.74961,
+   "probability": 0.12377,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.745
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.137
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.135
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9849fffff",
+   "score": 0.5517,
+   "probability": 0.06715,
+   "conformal_set": [
+    0,
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "review",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.746
+    },
+    {
+     "feature": "phy_elev_mean",
+     "text": "mean elevation 7.0 m",
+     "contribution": 0.167
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.134
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c984bfffff",
+   "score": 0.56083,
+   "probability": 0.06892,
+   "conformal_set": [
+    0,
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "review",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.741
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.115
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.102
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c984dfffff",
+   "score": 0.78051,
+   "probability": 0.13863,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.749
+    },
+    {
+     "feature": "phy_elev_mean",
+     "text": "mean elevation 7.9 m",
+     "contribution": 0.203
+    },
+    {
+     "feature": "phy_hand_median",
+     "text": "typical height above drainage 2.4 m",
+     "contribution": 0.198
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9851fffff",
+   "score": 0.70411,
+   "probability": 0.10609,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.763
+    },
+    {
+     "feature": "built_road_km_per_km2",
+     "text": "0 km of road per km\u00b2",
+     "contribution": 0.296
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.099
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9855fffff",
+   "score": 0.59098,
+   "probability": 0.07518,
+   "conformal_set": [
+    0,
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "review",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.739
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.11
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.102
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9857fffff",
+   "score": 0.68628,
+   "probability": 0.10019,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.762
+    },
+    {
+     "feature": "built_road_km_per_km2",
+     "text": "1 km of road per km\u00b2",
+     "contribution": 0.302
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.097
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9859fffff",
+   "score": 0.72637,
+   "probability": 0.11422,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.763
+    },
+    {
+     "feature": "built_road_km_per_km2",
+     "text": "5 km of road per km\u00b2",
+     "contribution": 0.311
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.102
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c985dfffff",
+   "score": 0.56695,
+   "probability": 0.07015,
+   "conformal_set": [
+    0,
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "review",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.742
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.098
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.084
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9861fffff",
+   "score": 0.78183,
+   "probability": 0.13934,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.742
+    },
+    {
+     "feature": "phy_elev_mean",
+     "text": "mean elevation 6.0 m",
+     "contribution": 0.254
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.164
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9863fffff",
+   "score": 0.73157,
+   "probability": 0.11625,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.745
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.128
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.127
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9867fffff",
+   "score": 0.76064,
+   "probability": 0.12876,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.759
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.146
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.134
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9869fffff",
+   "score": 0.77575,
+   "probability": 0.13616,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.751
+    },
+    {
+     "feature": "phy_elev_mean",
+     "text": "mean elevation 7.8 m",
+     "contribution": 0.218
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.153
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c986bfffff",
+   "score": 0.78563,
+   "probability": 0.14139,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.739
+    },
+    {
+     "feature": "phy_elev_mean",
+     "text": "mean elevation 5.9 m",
+     "contribution": 0.253
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.162
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c990bfffff",
+   "score": 0.70861,
+   "probability": 0.10766,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.759
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.155
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.12
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9911fffff",
+   "score": 0.72296,
+   "probability": 0.11291,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.756
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.14
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.119
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9913fffff",
+   "score": 0.85275,
+   "probability": 0.18895,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.765
+    },
+    {
+     "feature": "built_road_km_per_km2",
+     "text": "1 km of road per km\u00b2",
+     "contribution": 0.303
+    },
+    {
+     "feature": "neighbours_gnn",
+     "text": "water and traffic from neighbouring cells (drainage and road network)",
+     "contribution": 0.176
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9919fffff",
+   "score": 0.70661,
+   "probability": 0.10696,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.761
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.128
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.112
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c991bfffff",
+   "score": 0.7313,
+   "probability": 0.11614,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.761
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.133
+    },
+    {
+     "feature": "neighbours_gnn",
+     "text": "water and traffic from neighbouring cells (drainage and road network)",
+     "contribution": 0.126
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c991dfffff",
+   "score": 0.8379,
+   "probability": 0.1761,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.765
+    },
+    {
+     "feature": "built_road_km_per_km2",
+     "text": "6 km of road per km\u00b2",
+     "contribution": 0.329
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.134
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9957fffff",
+   "score": 0.71471,
+   "probability": 0.10985,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.757
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.149
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.118
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c99cdfffff",
+   "score": 0.84741,
+   "probability": 0.18413,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.765
+    },
+    {
+     "feature": "built_road_km_per_km2",
+     "text": "0 km of road per km\u00b2",
+     "contribution": 0.288
+    },
+    {
+     "feature": "neighbours_gnn",
+     "text": "water and traffic from neighbouring cells (drainage and road network)",
+     "contribution": 0.185
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a05fffff",
+   "score": 0.95367,
+   "probability": 0.37869,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.751
+    },
+    {
+     "feature": "phy_elev_mean",
+     "text": "mean elevation 5.3 m",
+     "contribution": 0.627
+    },
+    {
+     "feature": "neighbours_gnn",
+     "text": "water and traffic from neighbouring cells (drainage and road network)",
+     "contribution": 0.584
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a21fffff",
+   "score": 0.61662,
+   "probability": 0.08103,
+   "conformal_set": [
+    0,
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "review",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.737
+    },
+    {
+     "feature": "neighbours_gnn",
+     "text": "water and traffic from neighbouring cells (drainage and road network)",
+     "contribution": 0.341
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.121
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a23fffff",
+   "score": 0.5772,
+   "probability": 0.07224,
+   "conformal_set": [
+    0,
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "review",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.741
+    },
+    {
+     "feature": "phy_elev_mean",
+     "text": "mean elevation 6.8 m",
+     "contribution": 0.218
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.12
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a27fffff",
+   "score": 0.49823,
+   "probability": 0.05764,
+   "conformal_set": [
+    0,
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "review",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.7 \u00b0C",
+     "contribution": 0.705
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.144
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.108
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a29fffff",
+   "score": 0.61395,
+   "probability": 0.0804,
+   "conformal_set": [
+    0,
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "review",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.737
+    },
+    {
+     "feature": "phy_elev_mean",
+     "text": "mean elevation 11.7 m",
+     "contribution": 0.162
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.127
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a2bfffff",
+   "score": 0.56427,
+   "probability": 0.06961,
+   "conformal_set": [
+    0,
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "review",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.741
+    },
+    {
+     "feature": "phy_elev_mean",
+     "text": "mean elevation 5.4 m",
+     "contribution": 0.228
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.117
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a31fffff",
+   "score": 0.63534,
+   "probability": 0.08567,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.746
+    },
+    {
+     "feature": "phy_elev_mean",
+     "text": "mean elevation 5.9 m",
+     "contribution": 0.239
+    },
+    {
+     "feature": "phy_hand_median",
+     "text": "typical height above drainage 2.3 m",
+     "contribution": 0.179
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a33fffff",
+   "score": 0.5677,
+   "probability": 0.0703,
+   "conformal_set": [
+    0,
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "review",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.742
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.102
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.095
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a35fffff",
+   "score": 0.64094,
+   "probability": 0.08712,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.742
+    },
+    {
+     "feature": "phy_elev_mean",
+     "text": "mean elevation 6.5 m",
+     "contribution": 0.244
+    },
+    {
+     "feature": "phy_hand_median",
+     "text": "typical height above drainage 2.2 m",
+     "contribution": 0.192
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a37fffff",
+   "score": 0.54553,
+   "probability": 0.06597,
+   "conformal_set": [
+    0,
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "review",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.741
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.104
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.094
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a39fffff",
+   "score": 0.70889,
+   "probability": 0.10776,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.743
+    },
+    {
+     "feature": "neighbours_gnn",
+     "text": "water and traffic from neighbouring cells (drainage and road network)",
+     "contribution": 0.267
+    },
+    {
+     "feature": "phy_elev_mean",
+     "text": "mean elevation 5.9 m",
+     "contribution": 0.246
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a3bfffff",
+   "score": 0.54063,
+   "probability": 0.06506,
+   "conformal_set": [
+    0,
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "review",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.9 \u00b0C",
+     "contribution": 0.741
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.105
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.091
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a3dfffff",
+   "score": 0.48009,
+   "probability": 0.05472,
+   "conformal_set": [
+    0,
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "review",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.737
+    },
+    {
+     "feature": "phy_elev_mean",
+     "text": "mean elevation 6.5 m",
+     "contribution": 0.187
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.124
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9b13fffff",
+   "score": 0.60346,
+   "probability": 0.07796,
+   "conformal_set": [
+    0,
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "review",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.8 \u00b0C",
+     "contribution": 0.735
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.159
+    },
+    {
+     "feature": "wx_fc_rh_mean_window",
+     "text": "forecast humidity 77%",
+     "contribution": 0.125
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9b1bfffff",
+   "score": 0.65216,
+   "probability": 0.09013,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_twb_max_window",
+     "text": "forecast wet-bulb temperature up to 26.7 \u00b0C",
+     "contribution": 0.745
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 3 mm",
+     "contribution": 0.168
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 4 mm in the next 24 hours",
+     "contribution": 0.137
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  }
+ ],
+ "labels": []
+}

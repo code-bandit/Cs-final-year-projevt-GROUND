@@ -20,6 +20,7 @@
   python -m ground.pipeline explain  --start 2024-01-01 --end 2025-12-31 [--model stack]   SHAP drivers per alert
   python -m ground.pipeline dashboard-demo --start 2024-01-01 --end 2025-12-31   demo run file for the dashboard
   python -m ground.pipeline predict  --start 2026-12-07 --end 2026-12-07   daily job: run file for the API
+  python -m ground.pipeline test-runs --start 2024-01-01 --end 2025-12-31  replay run files for team testing
   python -m ground.pipeline web-search --start 2024-01-19 --end 2025-07-31   news/agency/Nairaland leads for review
   python -m ground.pipeline web-accept                                      accepted web leads -> evidence sheet
   python -m ground.pipeline built    [--date 2024-01-01]  OSM built environment (default: config snapshot)
@@ -274,7 +275,7 @@ def step_gnn(exp: ExperimentConfig, start: date, end: date, hazard: str = "flood
     print(f"gnn ({hazard}) train {metrics.counts(train.label)}; development {metrics.counts(dev.label)}")
     if train.label.notna().sum() == 0:
         raise SystemExit(f"{hazard} GNN: no known labels in train. Collect evidence first (Milestone 0-2).")
-    problems = checks.fit_cutoff(train[train.label.notna()], exp.splits, f"{hazard} GNN")
+    problems = checks.fit_cutoff(train[train.label.notna()], hazard_splits(exp, hazard), f"{hazard} GNN")
     if problems:
         raise checks.LeakageError("; ".join(problems))
     if not graph_path(exp).exists():
@@ -858,6 +859,8 @@ def step_labels(exp: ExperimentConfig, start: date, end: date) -> pd.DataFrame:
     sar = sar_passes_by_cell(exp)
 
     labels = review.protocol_labels(windows, evidence, protocol_config(exp), window_rain, sar)
+    if exp.raw["labels"].get("weak", {}).get("enabled"):
+        labels = weak_flood_labels(exp, labels, start, end)
     out = labels_path(exp, start, end)
     labels.to_parquet(out, index=False)
     used = labels.rain_product.value_counts().to_dict() if window_rain is not None else {}
@@ -869,12 +872,91 @@ def step_labels(exp: ExperimentConfig, start: date, end: date) -> pd.DataFrame:
     return labels
 
 
+def hazard_splits(exp: ExperimentConfig, hazard: str):
+    """Heat has its own train/development (D-028): the shared development season has no hot months."""
+    return exp.heat_splits if hazard == "heat" and exp.heat_splits is not None else exp.splits
+
+
+def heat_labels_path(exp: ExperimentConfig, start: date, end: date) -> Path:
+    return DATA / "processed" / f"labels_heat_{exp.protocol_version}_{start:%Y%m%d}_{end:%Y%m%d}.parquet"
+
+
+def step_heat_labels(exp: ExperimentConfig, start: date, end: date) -> pd.DataFrame:
+    """Heat labels for train and development from observed ERA5-Land wet-bulb (D-016, D-028).
+    The danger level comes from the training season only; the hold-out is never labelled here."""
+    from ground.features.heat import window_wetbulb_for_labels
+    from ground.labels import heat as heat_lab
+
+    tpath = DATA / "processed" / f"model_table_{FEATURE_VERSION}_{start:%Y%m%d}_{end:%Y%m%d}.parquet"
+    if not tpath.exists():
+        raise SystemExit(f"no {tpath.name}; run the table step first")
+    windows = pd.read_parquet(tpath, columns=["cell_id", "window_start", "window_end", "split"])
+    windows = windows.assign(split=splits.assign(windows, hazard_splits(exp, "heat")))
+    windows = windows[windows.split.isin(["train", "development"])]
+    files = sorted(heatobs_dir(exp).glob("*.parquet"))
+    if not files:
+        raise SystemExit("no observed heat: run heatobs for the same dates first")
+    obs = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
+    obs = obs.drop_duplicates(["cell_id", "valid_time"]).sort_values("valid_time")
+    parts = []
+    for (ws, we), g in windows.groupby(["window_start", "window_end"]):
+        o = obs[(obs.valid_time >= ws) & (obs.valid_time < we)]
+        r = window_wetbulb_for_labels(o, ws, we) if len(o) else pd.DataFrame(columns=["obs_twb_max", "obs_tmax"])
+        parts.append(g.drop(columns="window_end").merge(r, left_on="cell_id", right_index=True, how="left"))
+    w = pd.concat(parts, ignore_index=True)
+    hcfg = exp.raw["heat"]
+    level = heat_lab.danger_level(w.loc[w.split == "train", "obs_twb_max"],
+                                  hcfg.get("danger_wetbulb_c"), hcfg.get("danger_wetbulb_percentile"))
+    labels = heat_lab.heat_labels(w, level)
+    out = heat_labels_path(exp, start, end)
+    labels.to_parquet(out, index=False)
+    rule = ("fixed" if hcfg.get("danger_wetbulb_c") is not None
+            else f"training {hcfg.get('danger_wetbulb_percentile'):g}th percentile")
+    print(f"heat labels: danger wet-bulb {level:.2f} °C ({rule}) -> {out.name}")
+    for split, g in labels.groupby("split"):
+        print(f"  {split}: {int((g.label == 1).sum()):,} positive, {int((g.label == 0).sum()):,} negative, "
+              f"{int(g.label.isna().sum()):,} unknown")
+    return labels
+
+
+def weak_flood_labels(exp: ExperimentConfig, labels: pd.DataFrame, start: date, end: date) -> pd.DataFrame:
+    """Label model over the labelling functions (D-029); the protocol label is kept as protocol_label."""
+    from ground.ingest.audit import md_table
+    from ground.labels import weak
+
+    tpath = DATA / "processed" / f"model_table_{FEATURE_VERSION}_{start:%Y%m%d}_{end:%Y%m%d}.parquet"
+    if not tpath.exists():
+        raise SystemExit(f"weak labels need static cell features: no {tpath.name}; run the table step first")
+    static = (pd.read_parquet(tpath, columns=["cell_id", "phy_low_hand_frac", "built_impervious_frac", "phy_hand_median"])
+              .drop_duplicates("cell_id"))
+    df = labels.rename(columns={"label": "protocol_label"}).merge(static, on="cell_id", how="left", validate="many_to_one")
+    cfg = weak.config_from(exp.raw)
+    out, summary = weak.apply(df, cfg, df.split == "train")
+    out = out.drop(columns=["phy_low_hand_frac", "built_impervious_frac", "phy_hand_median"])
+    out["label"] = out.label.astype("Float64")
+    rep = REPORTS / "weak_labels.md"
+    counts = (out.groupby("split").label.agg(positive=lambda x: int((x == 1).sum()), negative=lambda x: int((x == 0).sum()),
+                                              unknown=lambda x: int(x.isna().sum())).reset_index())
+    rep.write_text("\n".join([
+        "# Weak flood labels (D-029)", "",
+        "Labelling functions vote on each cell-window from observed rain, terrain and paving; a data-programming "
+        "label model (Snorkel-style, fixed class balance) fitted on the training season weighs them. **These are not verified floods**: "
+        "they are rain and ground conditions the rules associate with flooding. Evidence, where it exists, overrides them.", "",
+        f"Class prior used: {summary.attrs['prior']:.3f}. Training cut-offs: low-HAND share >= "
+        f"{summary.attrs['cut_low_hand_frac']:.3f}, impervious share >= {summary.attrs['cut_impervious']:.3f}, "
+        f"median HAND >= {summary.attrs['cut_hand_median']:.2f} m.", "",
+        md_table(summary.round(3)), "", "Labels per split:", "", md_table(counts)]) + "\n", encoding="utf8")
+    print(f"weak labels (D-029): prior {summary.attrs['prior']:.3f} -> {rep.name}")
+    print(summary.round(3).to_string(index=False))
+    return out
+
+
 def review_dir(batch: str) -> Path:
     return DATA / "review" / batch
 
 
 def step_review_sample(exp: ExperimentConfig, start: date, end: date, n: int, reviewers: List[str],
-                       seed: int = 0) -> Path:
+                       seed: int = 0, strategy: str = "stratified") -> Path:
     """Write one blind sheet per reviewer (§6.5). The protocol labels stay in sample.parquet,
     which reviewers don't open."""
     import json
@@ -887,8 +969,20 @@ def step_review_sample(exp: ExperimentConfig, start: date, end: date, n: int, re
     cells = pd.read_parquet(CELLS)
     ev_path = DATA / "interim" / "evidence.parquet"
     ev = pd.read_parquet(ev_path) if ev_path.exists() else pd.DataFrame(columns=["cell_id"])
-    sample = review.sample_for_review(labels, cells, n, seed)
-    batch = f"{datetime.now(timezone.utc):%Y%m%d}_n{len(sample)}"
+    if strategy == "uncertainty":
+        model_p = None
+        art = ROOT.parent / "artifacts" / f"stack_flood_all_{FEATURE_VERSION}.joblib"
+        if art.exists():
+            import joblib
+            frame = model_frame(exp, start, end, "flood")
+            model_p = pd.Series(joblib.load(art).predict_proba(frame),
+                                index=pd.MultiIndex.from_frame(frame[["cell_id", "window_start"]]))
+        sample = review.active_learning_sample(labels, cells, n, seed, model_p)
+        print(f"active learning: {len(sample)} items by uncertainty"
+              + (" and model disagreement" if model_p is not None else " (no trained stack: label model only)"))
+    else:
+        sample = review.sample_for_review(labels, cells, n, seed)
+    batch = f"{datetime.now(timezone.utc):%Y%m%d}_{'al' if strategy == 'uncertainty' else 'n'}{len(sample)}"
     d = review_dir(batch)
     d.mkdir(parents=True, exist_ok=True)
     sample.to_parquet(d / "sample.parquet", index=False)
@@ -953,9 +1047,12 @@ def model_frame(exp: ExperimentConfig, start: date, end: date, hazard: str) -> p
         lab = pd.read_parquet(lpath, columns=["cell_id", "window_start", "label", "observed_rain_mm"])
         df = df.merge(lab, on=["cell_id", "window_start"], how="left", validate="one_to_one")
     else:
-        if exp.raw["heat"].get("danger_wetbulb_c") is None:
-            raise SystemExit("heat labels need heat.danger_wetbulb_c, agreed with local experts (D-016)")
-        raise SystemExit("heat labels are not built yet")
+        lpath = heat_labels_path(exp, start, end)
+        if not lpath.exists():
+            raise SystemExit(f"no {lpath.name}; run labels --hazard heat first")
+        lab = pd.read_parquet(lpath, columns=["cell_id", "window_start", "label", "obs_twb_max"])
+        df = df.merge(lab, on=["cell_id", "window_start"], how="left", validate="one_to_one")
+        df["split"] = splits.assign(df, hazard_splits(exp, hazard))
     return df[df.split.isin(["train", "development"])]
 
 
@@ -975,7 +1072,7 @@ def step_logreg(exp: ExperimentConfig, start: date, end: date, hazard: str = "fl
     print(f"logreg ({hazard}) train {metrics.counts(train.label)}; development {metrics.counts(dev.label)}")
     if train.label.notna().sum() == 0:
         raise SystemExit(f"{hazard} logistic regression: no known labels in train. Collect evidence first (Milestone 0-2).")
-    problems = checks.fit_cutoff(train[train.label.notna()], exp.splits, f"{hazard} logistic regression")
+    problems = checks.fit_cutoff(train[train.label.notna()], hazard_splits(exp, hazard), f"{hazard} logistic regression")
     if problems:
         raise checks.LeakageError("; ".join(problems))
     rainy = exp.raw["evaluation"].get("rainy_window_mm")
@@ -1028,7 +1125,7 @@ def step_lgbm(exp: ExperimentConfig, start: date, end: date, hazard: str = "floo
     print(f"lgbm ({hazard}) train {metrics.counts(train.label)}; development {metrics.counts(dev.label)}")
     if train.label.notna().sum() == 0:
         raise SystemExit(f"{hazard} LightGBM: no known labels in train. Collect evidence first (Milestone 0-2).")
-    problems = checks.fit_cutoff(train[train.label.notna()], exp.splits, f"{hazard} LightGBM")
+    problems = checks.fit_cutoff(train[train.label.notna()], hazard_splits(exp, hazard), f"{hazard} LightGBM")
     if problems:
         raise checks.LeakageError("; ".join(problems))
     rainy = exp.raw["evaluation"].get("rainy_window_mm")
@@ -1087,7 +1184,7 @@ def step_stack(exp: ExperimentConfig, start: date, end: date, hazard: str = "flo
     print(f"stack ({hazard}) train {metrics.counts(train.label)}; development {metrics.counts(dev.label)}")
     if train.label.notna().sum() == 0:
         raise SystemExit(f"{hazard} stack: no known labels in train. Collect evidence first (Milestone 0-2).")
-    problems = checks.fit_cutoff(train[train.label.notna()], exp.splits, f"{hazard} stack")
+    problems = checks.fit_cutoff(train[train.label.notna()], hazard_splits(exp, hazard), f"{hazard} stack")
     if problems:
         raise checks.LeakageError("; ".join(problems))
     if not graph_path(exp).exists():
@@ -1156,6 +1253,23 @@ def step_conformal(exp: ExperimentConfig, start: date, end: date, hazard: str = 
         raise SystemExit("no known development labels: calibration needs them (Milestone 0-2)")
     p_raw = model.predict_proba(dev)[dev.label.notna().to_numpy()]
     days = list(known.issue_time)
+    pool_note = "development season"
+    need = int(exp.raw["conformal"].get("min_dev_cases_per_class", 0))
+    oof = getattr(model, "oof", None)
+    if need and min(int((y == 1).sum()), int((y == 0).sum())) < need:
+        if oof is None:
+            print(f"  development has fewer than {need} cases of a class and {model_name} keeps no out-of-fold "
+                  "training predictions: calibration stays on development only")
+        else:
+            # D-028: too few development cases for time-fold calibration; pool the training season's
+            # out-of-fold predictions (models never saw those rows when predicting them)
+            o = oof[oof.label.notna()]
+            y = np.concatenate([o.label.astype(int).to_numpy(), y])
+            p_raw = np.concatenate([o.p.to_numpy(dtype=float), p_raw])
+            days = list(o.issue_time) + days
+            pool_note = (f"development season + training out-of-fold predictions ({len(o):,} rows), because "
+                         f"development has fewer than {need} cases of a class (D-028)")
+            print(f"  calibration pool: {pool_note}")
     if y.min() == y.max():
         method, cv = "none", {}
         print("  development labels have one class only: no calibration fitted")
@@ -1175,11 +1289,12 @@ def step_conformal(exp: ExperimentConfig, start: date, end: date, hazard: str = 
     joblib.dump({"calibrator": cal, "conformal": cp}, art.parent / f"{stem}.joblib")
     (art.parent / f"{stem}.json").write_text(json.dumps({
         "model": model_name, "method": method, "cv_brier": cv, "alpha": alpha, "q": cp.q, "n": cp.n,
-        "estimable": {c: cp.estimable(c) for c in (0, 1)}, "feature_version": FEATURE_VERSION}, indent=2, default=str))
+        "estimable": {c: cp.estimable(c) for c in (0, 1)}, "calibration_pool": pool_note,
+        "feature_version": FEATURE_VERSION}, indent=2, default=str))
     out = REPORTS / f"conformal_{model_name}_{hazard}.md"
     out.write_text("\n".join([
         f"# Calibration and conformal sets: {model_name}, {hazard}", "",
-        f"Development season, protocol labels ({metrics.counts(dev.label)}). Headline coverage must later use "
+        f"Calibration pool: {pool_note}. Development labels: {metrics.counts(dev.label)}. Headline coverage must later use "
         "reviewed labels once each class has at least "
         f"{conformal.min_count(alpha)} reviewed cases (§8); until then these figures refer to protocol labels.", "",
         "Calibration method chosen by Brier score cross-validated over time folds of the development season: "
@@ -1326,9 +1441,9 @@ def step_dashboard_demo(exp: ExperimentConfig, start: date, end: date, n_labels:
 
 
 def step_predict(exp: ExperimentConfig, day: date, model_name: "str | None" = None,
-                 include_holdout: bool = False) -> Path:
+                 include_holdout: bool = False, hazards: "Sequence[str] | None" = None) -> List[Path]:
     """Daily prediction job (§11.1) for the issue time on `day`: build that day's inputs with the same
-    rules as training, predict with the active model, write the run file for the API."""
+    rules as training, predict with each hazard's active model, write one run file per hazard for the API."""
     import joblib
 
     from ground.models import explain
@@ -1336,19 +1451,19 @@ def step_predict(exp: ExperimentConfig, day: date, model_name: "str | None" = No
 
     pcfg = exp.raw["predict"]
     model_name = model_name or pcfg["model"]
+    hazards = list(hazards or pcfg.get("hazards", ["flood"]))
     art_dir = ROOT.parent / "artifacts"
-    art = art_dir / f"{model_name}_flood_all_{FEATURE_VERSION}.joblib"
-    if not art.exists():
-        raise SystemExit(f"no {art.name}: train the {model_name} model first (needs labels, Milestones 2-5)")
-    model = joblib.load(art)
-    conf_path = art_dir / f"conformal_{model_name}_flood_{FEATURE_VERSION}.joblib"
-    bundle = joblib.load(conf_path) if conf_path.exists() else None
-    features = getattr(model, "features", None) or model.lgbm.features
-    required = job.required_sources(list(features))
-    version = job.model_version(art, model_name, FEATURE_VERSION)
+    models = {}
+    for hz in hazards:
+        art = art_dir / f"{model_name}_{hz}_all_{FEATURE_VERSION}.joblib"
+        if not art.exists():
+            raise SystemExit(f"no {art.name}: train the {hz} {model_name} model first")
+        conf_path = art_dir / f"conformal_{model_name}_{hz}_{FEATURE_VERSION}.joblib"
+        models[hz] = (art, joblib.load(art), joblib.load(conf_path) if conf_path.exists() else None)
     issue = issue_times(day, day, exp.issue_hour_utc)[0]
-    print(f"predict: {issue:%Y-%m-%d %H:%M} UTC with {version}; required sources {required}; "
-          f"conformal {'yes' if bundle else 'no (every usable cell is review)'}")
+    features = sorted({f for _, m, _ in models.values() for f in (getattr(m, "features", None) or m.lgbm.features)})
+    required = job.required_sources(features)
+    print(f"predict: {issue:%Y-%m-%d %H:%M} UTC, hazards {hazards}; required sources {required}")
 
     errors: List[str] = []
     step_weather(exp, day, day)
@@ -1364,24 +1479,77 @@ def step_predict(exp: ExperimentConfig, day: date, model_name: "str | None" = No
     step_features(exp, day, day, include_holdout)
     table = step_table(exp, day, day)
     rows = table[table.issue_time == issue]
-    fresh = job.freshness(rows, issue, pcfg["max_age_hours"], required, ante_at)
-    drivers = None
-    if model_name in ("stack", "lgbm"):
-        contrib = explain.stack_contributions(model, rows) if model_name == "stack" else explain.lgbm_contributions(model, rows)
-        drivers = explain.driver_lists(contrib, rows)
-    preds = job.predict_day(rows, model, bundle, fresh, drivers)
     cells = list(pd.read_parquet(CELLS).cell_id)
-    payload = job.run_file(issue, exp.window_hours, version, FEATURE_VERSION, exp.grid_version, preds, fresh, cells)
     out_dir = ROOT.parent / pcfg["output_dir"]
-    path = out_dir / f"run_{issue:%Y%m%d%H}_{model_name}.json"
-    job.write(path, payload)
-    summary = job.RunSummary(issue.isoformat(), version, len(preds), preds.risk_category.value_counts().to_dict(),
-                             {k: v.as_dict() for k, v in fresh.items()}, errors)
-    job.write(out_dir / f"summary_{issue:%Y%m%d%H}_{model_name}.json", summary.__dict__)
-    print(f"  {len(preds)} cells: {summary.categories}; freshness "
-          + ", ".join(f"{k} {v.status}" for k, v in fresh.items()) + (f"; errors {errors}" if errors else ""))
-    print(f"  run file -> {path}\n  load it: cd backend/Ground.Api && dotnet run -- import {path}")
-    return path
+    paths = []
+    for hz, (art, model, bundle) in models.items():
+        feats = list(getattr(model, "features", None) or model.lgbm.features)
+        req = job.required_sources(feats)
+        fresh = job.freshness(rows, issue, pcfg["max_age_hours"], req, ante_at)
+        version = job.model_version(art, model_name, FEATURE_VERSION)
+        drivers = None
+        if model_name in ("stack", "lgbm"):
+            contrib = explain.stack_contributions(model, rows) if model_name == "stack" else explain.lgbm_contributions(model, rows)
+            drivers = explain.driver_lists(contrib, rows)
+        preds = job.predict_day(rows, model, bundle, fresh, drivers)
+        payload = job.run_file(issue, exp.window_hours, version, FEATURE_VERSION, exp.grid_version, preds, fresh,
+                               cells, hazard=hz)
+        path = out_dir / f"run_{issue:%Y%m%d%H}_{hz}_{model_name}.json"
+        job.write(path, payload)
+        summary = job.RunSummary(issue.isoformat(), version, len(preds), preds.risk_category.value_counts().to_dict(),
+                                 {k: v.as_dict() for k, v in fresh.items()}, errors)
+        job.write(out_dir / f"summary_{issue:%Y%m%d%H}_{hz}_{model_name}.json", summary.__dict__)
+        print(f"  {hz}: {len(preds)} cells {summary.categories}; conformal {'yes' if bundle else 'no'}; freshness "
+              + ", ".join(f"{k} {v.status}" for k, v in fresh.items()) + (f"; errors {errors}" if errors else ""))
+        print(f"  run file -> {path}")
+        paths.append(path)
+    print("  load: cd backend/Ground.Api && dotnet run -- import <run file>")
+    return paths
+
+
+def step_test_runs(exp: ExperimentConfig, start: date, end: date, model_name: str = "stack") -> List[Path]:
+    """Run files for team testing (no data or models needed on the testers' machines): the trained
+    models on a real past day (flood: the rainiest development day; heat: the hottest heat-development
+    day), re-stamped with today's issue time so drafts can be created. The model version starts with
+    "replay-<day>" and the dashboard says so. Never used for evaluation."""
+    import joblib
+
+    from ground.models import explain
+    from ground.predict import run as job
+
+    pcfg = exp.raw["predict"]
+    art_dir = ROOT.parent / "artifacts"
+    out_dir = ROOT.parent / "docs" / "testing" / "runs"
+    cells = list(pd.read_parquet(CELLS).cell_id)
+    issue = pd.Timestamp(datetime.now(timezone.utc).date()).tz_localize("UTC") + pd.Timedelta(hours=exp.issue_hour_utc)
+    paths = []
+    for hz in pcfg.get("hazards", ["flood"]):
+        art = art_dir / f"{model_name}_{hz}_all_{FEATURE_VERSION}.joblib"
+        conf = art_dir / f"conformal_{model_name}_{hz}_{FEATURE_VERSION}.joblib"
+        if not (art.exists() and conf.exists()):
+            print(f"  {hz}: no trained {model_name} + conformal model, skipped")
+            continue
+        model, bundle = joblib.load(art), joblib.load(conf)
+        frame = model_frame(exp, start, end, hz)
+        dev = frame[frame.split == "development"]
+        col = "wx_fc_rain_window_sum" if hz == "flood" else "wx_fc_twb_max_window"
+        day = dev.groupby("issue_time")[col].mean().idxmax()
+        rows = dev[dev.issue_time == day].copy()
+        feats = list(getattr(model, "features", None) or model.lgbm.features)
+        req = job.required_sources(feats)
+        ante_at = day - pd.Timedelta(hours=4) if (rows.miss_ante_hours.fillna(72) == 0).all() else None
+        fresh = job.freshness(rows, day, pcfg["max_age_hours"], req, ante_at)
+        contrib = explain.stack_contributions(model, rows) if model_name == "stack" else explain.lgbm_contributions(model, rows)
+        preds = job.predict_day(rows, model, bundle, fresh, explain.driver_lists(contrib, rows))
+        version = f"replay-{day:%Y%m%d}-" + job.model_version(art, model_name, FEATURE_VERSION)
+        payload = job.run_file(issue, exp.window_hours, version, FEATURE_VERSION, exp.grid_version, preds, fresh,
+                               cells, hazard=hz)
+        path = out_dir / f"test_{hz}.json"
+        job.write(path, payload)
+        print(f"  {hz}: replay of {day:%Y-%m-%d} ({col} mean {rows[col].mean():.1f}) -> {path}: "
+              f"{preds.risk_category.value_counts().to_dict()}")
+        paths.append(path)
+    return paths
 
 
 def step_baseline(exp: ExperimentConfig, start: date, end: date, hazard: str = "flood") -> pd.DataFrame:
@@ -1401,7 +1569,7 @@ def step_baseline(exp: ExperimentConfig, start: date, end: date, hazard: str = "
         model = baseline.fit(train, hazard, exp.raw.get("baseline", {}).get("objective", "f1"))
     except ValueError as e:
         raise SystemExit(f"baseline ({hazard}): {e}. Collect evidence first (Milestone 0-2).")
-    problems = checks.fit_cutoff(train[train.label.notna()], exp.splits, f"{hazard} baseline")
+    problems = checks.fit_cutoff(train[train.label.notna()], hazard_splits(exp, hazard), f"{hazard} baseline")
     if problems:
         raise checks.LeakageError("; ".join(problems))
 
@@ -1722,7 +1890,7 @@ def step_evidence() -> None:
 def main(argv: "List[str] | None" = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["grid", "weather", "features", "terrain", "rainfall", "audit", "rebuild", "built", "heatobs", "table",
-                                      "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm", "graph", "gnn", "stack", "conformal", "explain", "dashboard-demo", "predict",
+                                      "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm", "graph", "gnn", "stack", "conformal", "explain", "dashboard-demo", "predict", "test-runs",
                                       "gazetteer", "place", "evidence", "evidence-leads",
                                       "social-search", "social-import", "social-candidates", "social-accept",
                                       "threads-token", "sar", "embeddings", "web-search", "web-accept"])
@@ -1742,6 +1910,8 @@ def main(argv: "List[str] | None" = None) -> None:
     ap.add_argument("--n", type=int, default=300, help="review-sample: items to review (§6.5 aims for 300+)")
     ap.add_argument("--reviewers", nargs="+", help="review-sample: two reviewer codes (initials)")
     ap.add_argument("--seed", type=int, default=0, help="review-sample: random seed")
+    ap.add_argument("--strategy", default="stratified", choices=["stratified", "uncertainty"],
+                    help="review-sample: stratified (§6.5) or uncertainty (active learning, D-029)")
     ap.add_argument("--batch", help="review-check: batch folder name under data/review/")
     ap.add_argument("--offline", action="store_true", help="rebuild: use stored inputs only, never download")
     ap.add_argument("--no-checksums", action="store_true", help="audit: skip re-hashing downloaded files")
@@ -1835,12 +2005,17 @@ def main(argv: "List[str] | None" = None) -> None:
         step_social_search(exp, args.platform, args.start, args.end, args.n if args.n != 300 else 40)
     elif args.step == "evidence-leads":
         step_evidence_leads(exp, args.start, args.end, args.n if args.n != 300 else 40)
+    elif args.step == "test-runs":
+        step_test_runs(exp, args.start, args.end)
     elif args.step == "web-search":
         step_web_search(exp, args.start, args.end, args.pages)
     elif args.step == "labels":
-        step_labels(exp, args.start, args.end)
+        if args.hazard == "heat":
+            step_heat_labels(exp, args.start, args.end)
+        else:
+            step_labels(exp, args.start, args.end)
     elif args.step == "review-sample":
-        step_review_sample(exp, args.start, args.end, args.n, args.reviewers or [], args.seed)
+        step_review_sample(exp, args.start, args.end, args.n, args.reviewers or [], args.seed, args.strategy)
     elif args.step == "table":
         step_table(exp, args.start, args.end)
     elif args.step == "heatobs":

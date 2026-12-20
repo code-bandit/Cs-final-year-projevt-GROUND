@@ -109,6 +109,9 @@ class StackModel:
     meta: Meta
     oof_scores: Dict[str, float]
     threshold: float = 0.5
+    # training-season out-of-fold stack probabilities (cell_id, window_start, issue_time, label, p);
+    # a calibration pool when development has too few cases of a class (D-028)
+    oof: Optional[pd.DataFrame] = None
 
     def base_predictions(self, df: pd.DataFrame) -> Dict[str, np.ndarray]:
         return {"lgbm": self.lgbm.predict_proba(df), "gnn": self.gnn.predict_proba(df)}
@@ -131,7 +134,10 @@ def fit(train: pd.DataFrame, Ad: np.ndarray, Ar: np.ndarray, cell_ids: Sequence[
     scores["oof_pr_auc_stack"] = metrics.average_precision(
         y, meta.combine({b: oof.loc[ok, f"p_{b}"].astype(float).to_numpy() for b in BASES}))
     scores["oof_rows"] = int(ok.sum())
-    return StackModel(hazard, feature_set, lm, gm, meta, scores)
+    keep = [c for c in ("cell_id", "window_start", "issue_time", "label") if c in train]
+    pooled = train.loc[ok, keep].copy()
+    pooled["p"] = meta.combine({b: oof.loc[ok, f"p_{b}"].astype(float).to_numpy() for b in BASES})
+    return StackModel(hazard, feature_set, lm, gm, meta, scores, oof=pooled.reset_index(drop=True))
 
 
 def choose_threshold(model: StackModel, dev: pd.DataFrame, objective: str = "f1") -> float:

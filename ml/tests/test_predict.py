@@ -97,10 +97,11 @@ def test_run_file_matches_the_api_contract(tmp_path):
     job.write(tmp_path / "run.json", payload)
     back = json.loads((tmp_path / "run.json").read_text())
     # Field names read by backend/Ground.Api/Domain/ImportService.cs
-    assert set(back) == {"issue_time", "window_start", "window_end", "model_version", "feature_version",
+    assert set(back) == {"hazard", "issue_time", "window_start", "window_end", "model_version", "feature_version",
                          "freshness", "cells", "predictions", "labels"}
     assert set(back["cells"][0]) == {"cell_id", "grid_version", "area_name"}
     assert set(back["predictions"][0]) == {"cell_id", "score", "probability", "conformal_set", "empty_set",
                                            "risk_category", "drivers", "data_freshness"}
     assert pd.Timestamp(back["window_end"]) - pd.Timestamp(back["window_start"]) == pd.Timedelta(hours=24)
     assert back["window_start"] == back["issue_time"]
+    assert back["hazard"] == "flood"

@@ -32,12 +32,12 @@ public static class Endpoints
     const string Notice = "Experimental research output. Not a public warning; nothing is sent to the public.";
     static readonly string[] Bases = { "dry_window", "sar_no_new_water", "reviewer_confirmed" };
 
-    static async Task<Meta> MetaFor(GroundDb db, DateTimeOffset? issueTime = null)
+    static async Task<Meta> MetaFor(GroundDb db, DateTimeOffset? issueTime = null, string hazard = "flood")
     {
-        var run = await db.Runs.Where(r => r.Status == "succeeded")
+        var run = await db.Runs.Where(r => r.Status == "succeeded" && r.Hazard == hazard)
             .OrderByDescending(r => r.IssueTime).FirstOrDefaultAsync();
         var t = issueTime ?? run?.IssueTime;
-        var p = t is null ? null : await db.Predictions.Where(x => x.IssueTime == t).FirstOrDefaultAsync();
+        var p = t is null ? null : await db.Predictions.Where(x => x.IssueTime == t && x.Hazard == hazard).FirstOrDefaultAsync();
         JsonElement? fresh = run is null ? null : JsonDocument.Parse(run.Freshness).RootElement.Clone();
         return new Meta(t, p?.WindowStart, p?.WindowEnd, p?.ModelVersion ?? run?.ModelVersion, fresh,
                         run?.FinishedAt, true, Notice);
@@ -45,7 +45,7 @@ public static class Endpoints
 
     static object PredictionDto(Prediction p) => new
     {
-        p.PredictionId, p.CellId, p.IssueTime, p.WindowStart, p.WindowEnd, p.ModelVersion, p.FeatureVersion,
+        p.PredictionId, p.CellId, p.Hazard, p.IssueTime, p.WindowStart, p.WindowEnd, p.ModelVersion, p.FeatureVersion,
         p.Score, p.Probability, ConformalSet = p.ConformalSet, p.EmptySet,
         Category = p.RiskCategory,
         Level = p.RiskCategory switch
@@ -93,19 +93,21 @@ public static class Endpoints
             }));
         }).RequireAuthorization();
 
-        app.MapGet("/predictions", async (DateTimeOffset? issue_time, GroundDb db) =>
+        app.MapGet("/predictions", async (DateTimeOffset? issue_time, string? hazard, GroundDb db) =>
         {
-            var meta = await MetaFor(db, issue_time);
+            var hz = hazard ?? "flood";
+            var meta = await MetaFor(db, issue_time, hz);
             if (meta.IssueTime is null)
                 return Results.Ok(new Envelope<object[]>(meta, Array.Empty<object>()));
-            var rows = await db.Predictions.Where(p => p.IssueTime == meta.IssueTime).ToListAsync();
+            var rows = await db.Predictions.Where(p => p.IssueTime == meta.IssueTime && p.Hazard == hz).ToListAsync();
             return Results.Ok(new Envelope<IEnumerable<object>>(meta, rows.OrderByDescending(p => p.Score).Select(PredictionDto)));
         }).RequireAuthorization();
 
-        app.MapGet("/cells/{cellId}/predictions", async (string cellId, GroundDb db) =>
+        app.MapGet("/cells/{cellId}/predictions", async (string cellId, string? hazard, GroundDb db) =>
         {
-            var rows = await db.Predictions.Where(p => p.CellId == cellId).ToListAsync();
-            return Results.Ok(new Envelope<IEnumerable<object>>(await MetaFor(db),
+            var hz = hazard ?? "flood";
+            var rows = await db.Predictions.Where(p => p.CellId == cellId && p.Hazard == hz).ToListAsync();
+            return Results.Ok(new Envelope<IEnumerable<object>>(await MetaFor(db, null, hz),
                 rows.OrderByDescending(p => p.IssueTime).Take(60).Select(PredictionDto)));
         }).RequireAuthorization();
 

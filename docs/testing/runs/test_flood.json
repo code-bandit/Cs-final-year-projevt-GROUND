@@ -1,0 +1,2560 @@
+{
+ "hazard": "flood",
+ "issue_time": "2026-12-20T12:00:00+00:00",
+ "window_start": "2026-12-20T12:00:00+00:00",
+ "window_end": "2026-12-21T12:00:00+00:00",
+ "model_version": "replay-20251001-stack-wx-v2-415179a1",
+ "feature_version": "wx-v2",
+ "freshness": {
+  "forecast": {
+   "age_hours": 0.0,
+   "max_hours": 36.0,
+   "status": "ok",
+   "required": true
+  },
+  "imerg-early": {
+   "age_hours": 4.0,
+   "max_hours": 12.0,
+   "status": "ok",
+   "required": true
+  }
+ },
+ "cells": [
+  {
+   "cell_id": "88589c9801fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9803fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9805fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9807fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9809fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c980bfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c980dfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c981dfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9821fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9823fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9825fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9827fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9829fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c982bfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c982dfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9841fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9843fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9845fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9847fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9849fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c984bfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c984dfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9851fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9855fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9857fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9859fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c985dfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9861fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9863fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9867fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9869fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c986bfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c990bfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9911fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9913fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9919fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c991bfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c991dfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9957fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c99cdfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a05fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a21fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a23fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a27fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a29fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a2bfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a31fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a33fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a35fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a37fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a39fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a3bfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9a3dfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9b13fffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  },
+  {
+   "cell_id": "88589c9b1bfffff",
+   "grid_version": "yaba-bariga-r8-v1",
+   "area_name": null
+  }
+ ],
+ "predictions": [
+  {
+   "cell_id": "88589c9801fffff",
+   "score": 0.78602,
+   "probability": 0.10802,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.625
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.321
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 20 mm",
+     "contribution": 0.286
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9803fffff",
+   "score": 0.9071,
+   "probability": 0.16033,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.666
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.378
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.343
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9805fffff",
+   "score": 0.91363,
+   "probability": 0.16541,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.662
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.397
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 20 mm",
+     "contribution": 0.329
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9807fffff",
+   "score": 0.90907,
+   "probability": 0.16182,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.686
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.4
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 20 mm",
+     "contribution": 0.399
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9809fffff",
+   "score": 0.48,
+   "probability": 0.05984,
+   "conformal_set": [
+    0,
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "review",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.6
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.315
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.267
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c980bfffff",
+   "score": 0.87823,
+   "probability": 0.14223,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.665
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.379
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.334
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c980dfffff",
+   "score": 0.88397,
+   "probability": 0.14537,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.624
+    },
+    {
+     "feature": "built_impervious_frac",
+     "text": "sealed surfaces: 48% of the cell is buildings, roads or paving",
+     "contribution": 0.543
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.374
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c981dfffff",
+   "score": 0.9257,
+   "probability": 0.17621,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.666
+    },
+    {
+     "feature": "neighbours_gnn",
+     "text": "water and traffic from neighbouring cells (drainage and road network)",
+     "contribution": 0.448
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.378
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9821fffff",
+   "score": 0.72302,
+   "probability": 0.09362,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.629
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.34
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 20 mm",
+     "contribution": 0.326
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9823fffff",
+   "score": 0.83417,
+   "probability": 0.12296,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.655
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 20 mm",
+     "contribution": 0.352
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.346
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9825fffff",
+   "score": 0.90915,
+   "probability": 0.16188,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.643
+    },
+    {
+     "feature": "built_impervious_frac",
+     "text": "sealed surfaces: 47% of the cell is buildings, roads or paving",
+     "contribution": 0.564
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.391
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9827fffff",
+   "score": 0.8509,
+   "probability": 0.12944,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.648
+    },
+    {
+     "feature": "neighbours_gnn",
+     "text": "water and traffic from neighbouring cells (drainage and road network)",
+     "contribution": 0.443
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 20 mm",
+     "contribution": 0.347
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9829fffff",
+   "score": 0.93982,
+   "probability": 0.192,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "neighbours_gnn",
+     "text": "water and traffic from neighbouring cells (drainage and road network)",
+     "contribution": 0.694
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.687
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.42
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c982bfffff",
+   "score": 0.9442,
+   "probability": 0.19787,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "neighbours_gnn",
+     "text": "water and traffic from neighbouring cells (drainage and road network)",
+     "contribution": 0.827
+    },
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.681
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.393
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c982dfffff",
+   "score": 0.90678,
+   "probability": 0.16009,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.643
+    },
+    {
+     "feature": "built_impervious_frac",
+     "text": "sealed surfaces: 44% of the cell is buildings, roads or paving",
+     "contribution": 0.565
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.391
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9841fffff",
+   "score": 0.61999,
+   "probability": 0.07662,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.602
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.319
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.257
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9843fffff",
+   "score": 0.55101,
+   "probability": 0.06775,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.603
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.316
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.263
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9845fffff",
+   "score": 0.58906,
+   "probability": 0.07246,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.603
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.314
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 20 mm",
+     "contribution": 0.272
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9847fffff",
+   "score": 0.59526,
+   "probability": 0.07327,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.608
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.316
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 20 mm",
+     "contribution": 0.272
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9849fffff",
+   "score": 0.58838,
+   "probability": 0.07238,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.603
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.316
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.263
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c984bfffff",
+   "score": 0.60594,
+   "probability": 0.07469,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.602
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.319
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.258
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c984dfffff",
+   "score": 0.86792,
+   "probability": 0.13702,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.62
+    },
+    {
+     "feature": "built_impervious_frac",
+     "text": "sealed surfaces: 44% of the cell is buildings, roads or paving",
+     "contribution": 0.573
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.37
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9851fffff",
+   "score": 0.89111,
+   "probability": 0.14956,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.666
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.378
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.343
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9855fffff",
+   "score": 0.4687,
+   "probability": 0.05866,
+   "conformal_set": [
+    0,
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "review",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.6
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.315
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.267
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9857fffff",
+   "score": 0.88378,
+   "probability": 0.14527,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.664
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.379
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.336
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9859fffff",
+   "score": 0.89515,
+   "probability": 0.15209,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.663
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.377
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.337
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c985dfffff",
+   "score": 0.71507,
+   "probability": 0.09207,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.624
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.367
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.275
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9861fffff",
+   "score": 0.87101,
+   "probability": 0.13853,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.619
+    },
+    {
+     "feature": "built_impervious_frac",
+     "text": "sealed surfaces: 47% of the cell is buildings, roads or paving",
+     "contribution": 0.569
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.369
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9863fffff",
+   "score": 0.88531,
+   "probability": 0.14614,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.655
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.394
+    },
+    {
+     "feature": "built_impervious_frac",
+     "text": "sealed surfaces: 45% of the cell is buildings, roads or paving",
+     "contribution": 0.338
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9867fffff",
+   "score": 0.90231,
+   "probability": 0.15687,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.643
+    },
+    {
+     "feature": "built_impervious_frac",
+     "text": "sealed surfaces: 48% of the cell is buildings, roads or paving",
+     "contribution": 0.565
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.391
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9869fffff",
+   "score": 0.88883,
+   "probability": 0.14819,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.651
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.39
+    },
+    {
+     "feature": "built_impervious_frac",
+     "text": "sealed surfaces: 41% of the cell is buildings, roads or paving",
+     "contribution": 0.378
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c986bfffff",
+   "score": 0.60242,
+   "probability": 0.07422,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.603
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.314
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 20 mm",
+     "contribution": 0.266
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c990bfffff",
+   "score": 0.81624,
+   "probability": 0.11685,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.649
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.345
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 20 mm",
+     "contribution": 0.343
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9911fffff",
+   "score": 0.65391,
+   "probability": 0.0816,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.629
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.339
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 20 mm",
+     "contribution": 0.319
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9913fffff",
+   "score": 0.93261,
+   "probability": 0.18342,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.683
+    },
+    {
+     "feature": "neighbours_gnn",
+     "text": "water and traffic from neighbouring cells (drainage and road network)",
+     "contribution": 0.628
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.395
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9919fffff",
+   "score": 0.91494,
+   "probability": 0.16649,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.678
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.415
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 20 mm",
+     "contribution": 0.398
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c991bfffff",
+   "score": 0.85197,
+   "probability": 0.12988,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.665
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.393
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 20 mm",
+     "contribution": 0.365
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c991dfffff",
+   "score": 0.9097,
+   "probability": 0.1623,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.684
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.398
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 20 mm",
+     "contribution": 0.395
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9957fffff",
+   "score": 0.68394,
+   "probability": 0.08646,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.629
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.339
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 20 mm",
+     "contribution": 0.324
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c99cdfffff",
+   "score": 0.92467,
+   "probability": 0.1752,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.683
+    },
+    {
+     "feature": "neighbours_gnn",
+     "text": "water and traffic from neighbouring cells (drainage and road network)",
+     "contribution": 0.497
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.395
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a05fffff",
+   "score": 0.66577,
+   "probability": 0.08346,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.603
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.317
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.261
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a21fffff",
+   "score": 0.89456,
+   "probability": 0.15171,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.616
+    },
+    {
+     "feature": "built_impervious_frac",
+     "text": "sealed surfaces: 42% of the cell is buildings, roads or paving",
+     "contribution": 0.583
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.369
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a23fffff",
+   "score": 0.59582,
+   "probability": 0.07335,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.603
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.316
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.258
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a27fffff",
+   "score": 0.46835,
+   "probability": 0.05862,
+   "conformal_set": [
+    0,
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "review",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.601
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.316
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.262
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a29fffff",
+   "score": 0.8335,
+   "probability": 0.12272,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.621
+    },
+    {
+     "feature": "built_impervious_frac",
+     "text": "sealed surfaces: 40% of the cell is buildings, roads or paving",
+     "contribution": 0.569
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.368
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a2bfffff",
+   "score": 0.65976,
+   "probability": 0.08251,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.603
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.317
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.248
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a31fffff",
+   "score": 0.58355,
+   "probability": 0.07176,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.603
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.316
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.261
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a33fffff",
+   "score": 0.8687,
+   "probability": 0.1374,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.659
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.375
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.317
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a35fffff",
+   "score": 0.55861,
+   "probability": 0.06866,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.603
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.317
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.261
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a37fffff",
+   "score": 0.58899,
+   "probability": 0.07246,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.612
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.317
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.267
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a39fffff",
+   "score": 0.6522,
+   "probability": 0.08134,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.603
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.317
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.261
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a3bfffff",
+   "score": 0.69717,
+   "probability": 0.08877,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.614
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.317
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 21 mm",
+     "contribution": 0.259
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9a3dfffff",
+   "score": 0.85457,
+   "probability": 0.13098,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 32 mm in the next 24 hours",
+     "contribution": 0.616
+    },
+    {
+     "feature": "built_impervious_frac",
+     "text": "sealed surfaces: 47% of the cell is buildings, roads or paving",
+     "contribution": 0.578
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.369
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9b13fffff",
+   "score": 0.62926,
+   "probability": 0.07793,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.604
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.313
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 20 mm",
+     "contribution": 0.272
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  },
+  {
+   "cell_id": "88589c9b1bfffff",
+   "score": 0.56437,
+   "probability": 0.06936,
+   "conformal_set": [
+    1
+   ],
+   "empty_set": false,
+   "risk_category": "high",
+   "drivers": [
+    {
+     "feature": "wx_fc_rain_window_sum",
+     "text": "forecast rain 33 mm in the next 24 hours",
+     "contribution": 0.604
+    },
+    {
+     "feature": "wx_fc_rain_window_max_1h",
+     "text": "forecast downpour of 6 mm in the wettest hour",
+     "contribution": 0.313
+    },
+    {
+     "feature": "wx_fc_model_spread",
+     "text": "weather models disagree by 20 mm",
+     "contribution": 0.258
+    }
+   ],
+   "data_freshness": {
+    "forecast": {
+     "age_hours": 0.0,
+     "max_hours": 36.0,
+     "status": "ok",
+     "required": true
+    },
+    "imerg-early": {
+     "age_hours": 4.0,
+     "max_hours": 12.0,
+     "status": "ok",
+     "required": true
+    }
+   }
+  }
+ ],
+ "labels": []
+}

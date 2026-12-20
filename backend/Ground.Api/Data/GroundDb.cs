@@ -14,6 +14,7 @@ public class GroundDb(DbContextOptions<GroundDb> options) : DbContext(options)
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<TemplateApproval> TemplateApprovals => Set<TemplateApproval>();
     public DbSet<ComprehensionTest> ComprehensionTests => Set<ComprehensionTest>();
+    public DbSet<CitizenReport> Reports => Set<CitizenReport>();
 
     bool IsPostgres => Database.ProviderName?.Contains("Npgsql") == true;
 
@@ -32,11 +33,12 @@ public class GroundDb(DbContextOptions<GroundDb> options) : DbContext(options)
         Table<AppUser>("review", "users");
         Table<TemplateApproval>("review", "template_approvals");
         Table<ComprehensionTest>("review", "comprehension_tests");
+        Table<CitizenReport>("review", "citizen_reports");
 
         b.Entity<Cell>().HasKey(x => x.CellId);
         b.Entity<PredictionRun>().HasKey(x => x.RunId);
         b.Entity<Prediction>().HasKey(x => x.PredictionId);
-        b.Entity<Prediction>().HasIndex(x => new { x.CellId, x.IssueTime, x.ModelVersion }).IsUnique();
+        b.Entity<Prediction>().HasIndex(x => new { x.CellId, x.Hazard, x.IssueTime, x.ModelVersion }).IsUnique();
         b.Entity<Warning>().HasKey(x => x.WarningId);
         b.Entity<WarningEvent>().HasKey(x => x.EventId);
         b.Entity<Label>().HasKey(x => x.LabelId);
@@ -46,6 +48,8 @@ public class GroundDb(DbContextOptions<GroundDb> options) : DbContext(options)
         b.Entity<TemplateApproval>().HasKey(x => x.ApprovalId);
         b.Entity<TemplateApproval>().HasIndex(x => new { x.TemplateId, x.Language, x.TextHash, x.Reviewer }).IsUnique();
         b.Entity<ComprehensionTest>().HasKey(x => x.TestId);
+        b.Entity<CitizenReport>().HasKey(x => x.ReportId);
+        b.Entity<CitizenReport>().HasIndex(x => new { x.Status, x.ReceivedAt });
 
         // One draft and one active warning per cell and hazard (init.sql partial unique indexes):
         // the service enforces the rule, the database backs it up.

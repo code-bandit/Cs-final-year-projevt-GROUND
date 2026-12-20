@@ -28,7 +28,11 @@ forecast:                                                            # D-004
 heat:                                                                # D-016
   wetbulb_formula: stull2011      # Stull (2011); RH clipped to 99% (humid Lagos nights report 100%)
   label_source: era5_land         # observed heat for labels only (Open-Meteo archive); never a feature
-  danger_wetbulb_c: null          # heat-impact level, to agree with local experts below 35 °C (Ch. 3.2); labels abstain until set
+  danger_wetbulb_c: null          # fixed heat-impact level once agreed with local experts (Ch. 3.2); overrides the percentile
+  danger_wetbulb_percentile: 90   # D-028: until then, the training season's 90th percentile of observed daily max wet-bulb
+  splits:                         # D-028: Lagos heat peaks Feb-May; the shared development season (Aug-Dec) has none
+    train: ["2024-01-01", "2024-12-31"]
+    development: ["2025-01-08", "2025-12-31"]   # hold-out, gap and lock are shared with splits below
 
 rainfall_obs:
   feature_product: imerg-early  # never imerg-final for features (§5.2)
@@ -131,6 +135,15 @@ labels:                                                              # D-003
   qualifying_severity: 2
   dry_window_mm: 5.0
   sar_could_flood_mm: 20.0      # D-024: ETCCDI R20mm (very heavy rain day); SAR "no new water" counts as a negative only above this
+  weak:                           # D-029: Snorkel-style label model over labelling functions (slides); not verified floods
+    enabled: true
+    heavy_mm: 20.0                # ETCCDI R20mm, as D-024
+    extreme_mm: 50.0              # ETCCDI-style R50mm: flood vote on its own
+    low_ground_quantile: 0.75     # low-HAND land share at/above the training 75th percentile = low ground
+    paved_quantile: 0.75          # impervious share at/above the training 75th percentile = heavily paved
+    high_ground_quantile: 0.50    # median HAND at/above the training median (and not low ground) = high ground
+    hard_threshold: 0.5           # P(flood) from the label model at/above this = 1
+    class_prior: 0.5              # Snorkel's default uniform class balance; one-sided LFs can't identify it (D-029)
 
 splits:                                                              # D-005
   train: ["2024-01-01", "2025-07-31"]
@@ -150,10 +163,11 @@ evaluation:
   bootstrap_resamples: 1000
   rainy_window_mm: 20.0         # D-024: ETCCDI R20mm; 35 train windows (6%), 1,923 cell-windows
 
-conformal: { alpha: 0.10, class_conditional: true }                 # D-007
+conformal: { alpha: 0.10, class_conditional: true, min_dev_cases_per_class: 50 }   # D-007; pooling rule D-028
 
 predict:                                                             # §11.1 daily job
-  model: stack                    # artifacts/<model>_flood_all_<feature version>.joblib + its conformal file
+  model: stack                    # artifacts/<model>_<hazard>_all_<feature version>.joblib + its conformal file
+  hazards: [flood, heat]          # one run file per hazard
   max_age_hours:                  # a source older than this at issue time makes cells insufficient_data
     forecast: 36                  # day-2 values used late in the window are up to ~23 h old by rule
     imerg-early: 12               # nominal latency 4 h

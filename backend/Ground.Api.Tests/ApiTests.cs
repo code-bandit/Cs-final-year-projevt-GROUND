@@ -27,6 +27,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     {
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<GroundDb>();
+        if (db.Users.Any())
+            return;                                        // each test class's factory seeds once
         var hasher = new PasswordHasher<AppUser>();
         foreach (var (name, role) in new[] { ("op", "operator"), ("rev", "reviewer") })
         {
@@ -101,6 +103,26 @@ public class ApiTests : IClassFixture<ApiFactory>
         var again = await Import(t);
         Assert.Equal((2, 0, 1), first);
         Assert.Equal((0, 2, 0), again);
+    }
+
+    [Fact]
+    public async Task Heat_runs_are_kept_apart_from_flood_runs()
+    {
+        var t = new DateTimeOffset(DateTimeOffset.UtcNow.Date.AddDays(9).AddHours(12), TimeSpan.Zero);
+        using (var scope = _f.Services.CreateScope())
+        {
+            var svc = scope.ServiceProvider.GetRequiredService<ImportService>();
+            var flood = await svc.Import(Run(t));
+            var heat = await svc.Import(Run(t) with { Hazard = "heat" });
+            Assert.Equal((2, 0, 1), flood);
+            Assert.Equal((2, 0, 1), heat);                      // same cells and time, other hazard: not a duplicate
+            await Assert.ThrowsAsync<InvalidDataException>(() => svc.Import(Run(t) with { Hazard = "drought" }));
+        }
+        var c = await SignedIn("op");
+        var body = await c.GetFromJsonAsync<JsonElement>("/predictions?hazard=heat");
+        Assert.All(body.GetProperty("data").EnumerateArray(), p => Assert.Equal("heat", p.GetProperty("hazard").GetString()));
+        var warnings = await c.GetFromJsonAsync<JsonElement>("/warnings?status=draft");
+        Assert.Contains(warnings.GetProperty("data").EnumerateArray(), w => w.GetProperty("hazard").GetString() == "heat");
     }
 
     [Fact]

@@ -24,9 +24,12 @@ export interface Driver {
 
 export type Level = "Warning" | "Watch" | "No alert" | "Insufficient data";
 
+export type Hazard = "flood" | "heat";
+
 export interface Prediction {
   predictionId: number;
   cellId: string;
+  hazard: Hazard;
   issueTime: string;
   windowStart: string;
   windowEnd: string;
@@ -107,13 +110,32 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return r.status === 204 ? (undefined as T) : r.json();
 }
 
+export interface CitizenReport {
+  reportId: string;
+  lat: number;
+  lon: number;
+  placeText: string;
+  observedAt: string;
+  receivedAt: string;
+  severity: 1 | 2 | 3;
+  description: string;
+  status: "new" | "accepted" | "rejected";
+  reviewedBy: string | null;
+  reviewNote: string | null;
+}
+
 export const api = {
+  reports: (status = "new") => call<CitizenReport[]>(`/reports?status=${status}`),
+  reviewReport: (id: string, decision: "accept" | "reject", note: string, severity?: number) =>
+    call<CitizenReport>(`/reports/${id}/review`, { method: "POST", body: JSON.stringify({ decision, note, severity }) }),
+  evidenceCsvUrl: "/api/reports/evidence.csv",
   me: () => call<User>("/auth/me"),
   login: (username: string, password: string) =>
     call<User>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),
   logout: () => call<void>("/auth/logout", { method: "POST" }),
-  predictions: () => call<Envelope<Prediction[]>>("/predictions"),
-  history: (cellId: string) => call<Envelope<Prediction[]>>(`/cells/${cellId}/predictions`),
+  predictions: (hazard: Hazard = "flood") => call<Envelope<Prediction[]>>(`/predictions?hazard=${hazard}`),
+  history: (cellId: string, hazard: Hazard = "flood") =>
+    call<Envelope<Prediction[]>>(`/cells/${cellId}/predictions?hazard=${hazard}`),
   warnings: (status?: string) => call<Envelope<Warning[]>>(`/warnings${status ? `?status=${status}` : ""}`),
   events: (id: string) => call<Envelope<WarningEvent[]>>(`/warnings/${id}/events`),
   activate: (id: string, reason: string) =>
