@@ -23,6 +23,16 @@ export const rank = (l: Level | null | undefined) => (l ? Math.max(0, LEVELS.ind
 /** Lowest level that sends an alarm: Watch is too frequent to alarm on (flood Watch covers most dry days). */
 export const ALARM_FROM: Level = "yellow";
 
+/** Heat Warnings cover about 1 area-day in 10 but are rarely dangerous, so a heat alarm also needs a calibrated
+ *  probability of at least this (D-041, chosen on the development season). Operator warnings always alarm. */
+export const HEAT_ALARM_MIN_P = 0.2;
+
+export function alarming(l: Pick<OutlookLevel, "hazard" | "level" | "probability" | "operatorWarning">): boolean {
+  if (rank(l.level) < rank(ALARM_FROM)) return false;
+  if (l.hazard !== "heat" || l.operatorWarning || l.probability == null) return true;
+  return l.probability >= HEAT_ALARM_MIN_P;
+}
+
 const R = 6371; // km
 export function distanceKm(aLat: number, aLon: number, bLat: number, bLon: number): number {
   const rad = Math.PI / 180;
@@ -69,16 +79,16 @@ export function alertsFor(rows: DayRow[], told: Record<string, Level>): Alert[] 
       const key = `${l.hazard}|${l.date}`;
       const finalKey = `final|${key}`;
       const before = told[finalKey] ?? told[key] ?? null;
-      const now = rank(l.level), was = rank(before), min = rank(ALARM_FROM);
+      const now = rank(l.level), was = rank(before), min = rank(ALARM_FROM), on = alarming(l);
       if (l.leadDays <= 1 && l.confidence === "final") {
         // The night-before alarm: its own key, so earlier "raised" alerts never suppress it.
-        if (now >= min && told[finalKey] !== l.level)
+        if (on && told[finalKey] !== l.level)
           out.push({ key: finalKey, kind: "tomorrow", hazard: l.hazard, date: l.date, level: l.level, from: before });
-        else if (now < min && was >= min)
+        else if (!on && was >= min && before !== l.level)
           out.push({ key: finalKey, kind: "lowered", hazard: l.hazard, date: l.date, level: l.level, from: before });
-      } else if (now >= min && now > was) {
+      } else if (on && now > was) {
         out.push({ key, kind: "raised", hazard: l.hazard, date: l.date, level: l.level, from: before });
-      } else if (was >= min && now < min) {
+      } else if (was >= min && !on && before !== l.level) {
         out.push({ key, kind: "lowered", hazard: l.hazard, date: l.date, level: l.level, from: before });
       }
     }

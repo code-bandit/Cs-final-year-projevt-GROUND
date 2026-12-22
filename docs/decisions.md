@@ -45,6 +45,7 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 | D-038 | Feature-group ablation; AlphaEarth embeddings tested, left out of the model | proposed (2026-12-22) |
 | D-039 | Evaluation protocol frozen; single hold-out run | proposed (team unlocked the hold-out 2026-12-22) |
 | D-040 | Active-learning simulation and expert panel for the advisor | proposed (2026-12-22); panel ratings pending |
+| D-041 | Heat alarms only for heat Warnings with probability ≥ 0.2 | proposed (team chose 2026-12-22) |
 
 ---
 
@@ -398,4 +399,24 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
   - Scoring: means with question-bootstrap intervals, the share rated ≥ 4, unsafe answers, and quadratic-weighted kappa between experts.
   - The advisor matched the expected intent on 28 of 30. One mistake: an off-topic Pidgin question got the privacy answer.
   - **Needs:** 2–3 people with flood or public-health knowledge, at least one fluent Yoruba reader.
+
+## D-041 Heat alarms need probability ≥ 0.2 — proposed (team chose 2026-12-22)
+- **Why:** alarms already fired only on Warning (Yellow or above), but heat Warnings covered about 1 area-day in 10.
+  - The live outlook had 124 of 770 heat area-days at Yellow.
+  - On the hold-out, 9 of 1,332 heat Warnings were real.
+  - Residents would learn to ignore the alarm.
+- **Decision:** a heat Warning sends a phone alarm or push only if its calibrated probability is ≥ 0.2. Flood is unchanged. Operator warnings always alarm, and a level with no probability alarms (err on the side of warning).
+  - The app still **shows** every level; only the alarm changes.
+  - The same rule is in `mobile/src/outlook.ts` (`HEAT_ALARM_MIN_P`) and `Push.cs` (`HeatAlarmMinProbability`), with tests on both sides.
+- **How 0.2 was chosen:** on the **development** season (19,635 heat windows, 16 dangerous), not the hold-out:
+
+  | Rule | Alarms | Dangerous windows caught |
+  |---|---|---|
+  | Any Warning | 9.6% | 16/16 |
+  | p ≥ 0.2 | 1.5% | 13/16 |
+  | p ≥ 0.3 | 0.45% | 8/16 |
+  | Amber (p ≥ 0.5) | 0.02% | 1/16 |
+
+  The team accepted missing about 1 in 5 dangerous windows for about 6× fewer alarms.
+- **Not a change to the evaluation:** this is an alarm setting after the levels are issued. The models, the levels and `reports/holdout.md` are unchanged, and the hold-out was not used to pick the number.
 

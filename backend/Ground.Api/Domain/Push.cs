@@ -25,6 +25,13 @@ public class PushService(GroundDb db, OutlookService outlook, IHttpClientFactory
     static readonly Regex TokenFormat = new(@"^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_\-]{10,}\]$");
     static readonly int AlarmFrom = OutlookService.Rank("yellow");
 
+    /// <summary>Heat Warnings also need this calibrated probability to alarm (D-041); same as HEAT_ALARM_MIN_P in mobile/src/outlook.ts.</summary>
+    public const float HeatAlarmMinProbability = 0.2f;
+
+    public static bool Alarming(OutlookService.LevelDto l) =>
+        OutlookService.Rank(l.Level) >= AlarmFrom &&
+        (l.Hazard != "heat" || l.OperatorWarning || l.Probability is null || l.Probability >= HeatAlarmMinProbability);
+
     public static string? Problem(PushSubscribeRequest r) =>
         r.Token is null || !TokenFormat.IsMatch(r.Token) ? "not an Expo push token"
         : string.IsNullOrWhiteSpace(r.CellId) ? "cellId is required"
@@ -90,16 +97,17 @@ public class PushService(GroundDb db, OutlookService outlook, IHttpClientFactory
             var finalKey = $"final|{key}";
             var before = told.GetValueOrDefault(finalKey) ?? told.GetValueOrDefault(key);
             int now = OutlookService.Rank(l.Level), was = before is null ? 0 : OutlookService.Rank(before);
+            var on = Alarming(l);
             if (l.LeadDays <= 1 && l.Confidence == "final")
             {
-                if (now >= AlarmFrom && told.GetValueOrDefault(finalKey) != l.Level)
+                if (on && told.GetValueOrDefault(finalKey) != l.Level)
                     out_.Add(new Alert(finalKey, "tomorrow", l.Hazard, l.Date, l.Level));
-                else if (now < AlarmFrom && was >= AlarmFrom)
+                else if (!on && was >= AlarmFrom && before != l.Level)
                     out_.Add(new Alert(finalKey, "lowered", l.Hazard, l.Date, l.Level));
             }
-            else if (now >= AlarmFrom && now > was)
+            else if (on && now > was)
                 out_.Add(new Alert(key, "raised", l.Hazard, l.Date, l.Level));
-            else if (was >= AlarmFrom && now < AlarmFrom)
+            else if (was >= AlarmFrom && !on && before != l.Level)
                 out_.Add(new Alert(key, "lowered", l.Hazard, l.Date, l.Level));
         }
         return out_;

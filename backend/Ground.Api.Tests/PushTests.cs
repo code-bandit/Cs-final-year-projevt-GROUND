@@ -122,4 +122,20 @@ public class PushTests : IClassFixture<PushFactory>
         Assert.Empty(PushService.AlertsFor([L("2026-12-25", "watch", 3)], new Dictionary<string, string>()));
         Assert.Equal("lowered", PushService.AlertsFor([L("2026-12-24", "none", 3)], told).Single().Kind);
     }
+
+    [Fact]
+    public void Heat_alarms_need_probability()
+    {
+        OutlookService.LevelDto H(string level, float? p, bool op = false, int lead = 1) =>
+            new(Cell, "heat", "2026-12-24", level, null, p, lead == 1 ? "final" : "medium", lead, op);
+        var none = new Dictionary<string, string>();
+        Assert.Empty(PushService.AlertsFor([H("yellow", 0.15f)], none));             // a common, low-chance heat Warning
+        Assert.Equal("tomorrow", PushService.AlertsFor([H("yellow", 0.25f)], none).Single().Kind);
+        Assert.Single(PushService.AlertsFor([H("yellow", 0.05f, op: true)], none));  // an operator's warning always alarms
+        Assert.Single(PushService.AlertsFor([H("yellow", null)], none));             // no probability: err on the side of alarming
+        var told = new Dictionary<string, string> { ["heat|2026-12-24"] = "yellow" };
+        Assert.Empty(PushService.AlertsFor([H("yellow", 0.1f, lead: 3)], told));    // same level, lower chance: no repeat "lowered"
+        Assert.Equal("lowered", PushService.AlertsFor([H("watch", 0.1f, lead: 3)], told).Single().Kind);
+        Assert.Single(PushService.AlertsFor([new(Cell, "flood", "2026-12-24", "yellow", null, 0.05f, "final", 1, false)], none));
+    }
 }
