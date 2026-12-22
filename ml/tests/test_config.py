@@ -1,3 +1,4 @@
+import pathlib
 import copy
 
 import pytest
@@ -17,7 +18,9 @@ def test_repo_config_is_valid(experiment):
     assert experiment.window_hours == 24
     assert experiment.issue_hour_utc == 12
     assert experiment.feature_rain_product == "imerg-early"
-    assert not experiment.splits.frozen
+    # frozen 2026-12-22 (D-039): frozen only together with the pinned model hashes
+    pinned = pathlib.Path(__file__).resolve().parents[2] / "reports" / "holdout_artifacts.json"
+    assert experiment.splits.frozen == pinned.exists()
 
 
 @pytest.mark.parametrize(

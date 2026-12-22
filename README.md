@@ -6,7 +6,9 @@ The project handbook (`../GROUND_Development_Guide.md`) is the specification. Se
 
 ## Status
 
-Complete system for team testing (2026-12-20). **To try it, follow `docs/testing/README.md`.**
+Complete system for team testing (2026-12-20). **To try it, follow `docs/testing/README.md`.** To put it online
+(HTTPS server, dashboard, resident web app for iPhone and Android, evening outlook and push alarms), follow
+`deploy/README.md`.
 
 | Area | State |
 |---|---|
@@ -41,8 +43,9 @@ Complete system for team testing (2026-12-20). **To try it, follow `docs/testing
 | Heat labels (`labels/heat.py`, `labels --hazard heat`) | Observed ERA5-Land wet-bulb ≥ the training 90th percentile (27.2 °C); heat's own train/development split; calibration pooled with training out-of-fold predictions when development is thin (D-028) |
 | Weak flood labels (`labels/weak.py`) | Seven labelling functions on observed rain, terrain, paving and evidence; Snorkel-style data-programming label model; evidence overrides (D-029) |
 | Active learning (`review-sample --strategy uncertainty`) | Review batches of the most uncertain weak labels and the largest model disagreements, spread over areas and days (D-029) |
-| Resident app (`mobile/`) | Expo React Native: active (operator-approved) warnings in English, Pidgin and Yoruba; flood reports (no personal data, ~100 m position); advisor; privacy (D-030) |
-| Advisor (`Domain/Advisor.cs`, `configs/advisor/`) | Retrieval over reviewed safety notes + active warnings; Claude answers in the chosen language, passages only without a key (D-031) |
+| Resident app (`mobile/`) | Expo React Native: two-week outlook for the resident's area with alarms; active (operator-approved) warnings in English, Pidgin and Yoruba; flood reports (no personal data, ~100 m position); advisor; privacy (D-030, D-033) |
+| Advisor (`Domain/Advisor.cs`, `Domain/IntentModel.cs`, `advisor/intents.py`, `configs/advisor/`) | A trained intent model picks a reviewed answer in English, Pidgin or Yoruba (0.87 accuracy on separate test questions); passage search as fallback; optional local open model (Ollama) or Claude to write answers (D-031, D-032) |
+| Two-week outlook (`predict/outlook.py`, step `outlook`, `Domain/Outlook.cs`, `scripts/nightly_outlook.sh`) | Each evening the trained models on the live 16-day forecast: a flood and heat level per cell for 14 days, final the night before; the app finds its area on the phone; alarms are pushed by the server to the installed app (`Domain/Push.cs`, `docs/push_setup.md`) or raised on the phone in Expo Go (D-033, D-034) |
 | Test runs (`test-runs`, `docs/testing/runs/`) | Trained models replayed on a real past day and re-dated to today, for testers without data or models |
 | Evaluation forms (`docs/evaluation/`) | SUS and TAM questionnaire, task script, cross-platform checks |
 

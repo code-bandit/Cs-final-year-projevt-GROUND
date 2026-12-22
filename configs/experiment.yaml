@@ -150,7 +150,7 @@ splits:                                                              # D-005
   development: ["2025-08-08", "2025-12-31"]
   holdout: ["2026-04-01", "2026-10-31"]
   gap_days: 7
-  frozen: false                 # set true only when evaluation_protocol.md is frozen
+  frozen: true                  # evaluation_protocol.md frozen 2026-12-22 (v1.0)
 
 baseline:                                                            # §8 Stage A
   objective: f1                   # threshold choice on train; switch to the cost ratio once D-006 is agreed
@@ -174,3 +174,14 @@ predict:                                                             # §11.1 da
   output_dir: ml/data/export/runs
 
 warnings: { create_drafts: true, require_human_review: true, public_notifications_enabled: false }
+
+outlook:                                                             # D-033: two-week outlook for the resident app
+  days: 14                        # windows ahead, each [12:00, 12:00) UTC like the daily job
+  run_hour_lagos: 20              # run each evening, so tomorrow's level is final the night before
+  forecast_days: 16               # live Open-Meteo forecast; ECMWF IFS 0.25 reaches 15 days, GFS 16, ICON ~7.5
+  past_days: 3                    # model rain for antecedent hours IMERG Early has not observed yet
+  amber_probability: 0.5          # same as the API's SeverityPolicy (appsettings Warnings:*)
+  red_probability: 0.8
+  confidence: { final: 1, medium: 3, low: 7 }   # largest lead (days) per label; longer leads are very_low
+  app_notifications: true         # the app alerts residents to outlook levels; it says they are automatic and unchecked
+  output_dir: ml/data/export/outlook

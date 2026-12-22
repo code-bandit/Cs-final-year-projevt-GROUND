@@ -24,9 +24,14 @@ from sklearn.preprocessing import StandardScaler
 from ground.evaluation import metrics
 from ground.features.table import SPEC
 
+EMB_FEATURES = [f"emb_pc{i}" for i in range(1, 6)]   # AlphaEarth components, added by model_frame (D-027)
+_ALL = ("wx", "ante", "miss", "phy", "built")
 FEATURE_SETS = {
     "weather": ("wx", "ante", "miss"),
-    "all": ("wx", "ante", "miss", "phy", "built"),
+    "all": _ALL,
+    "all_emb": _ALL + ("emb",),                      # RQ3: does the embedding add anything?
+    # leave-one-group-out ablation on the full set (D-038); "miss" stays with the group it describes
+    **{f"no_{g}": tuple(x for x in _ALL + ("emb",) if x != g) for g in ("wx", "ante", "phy", "built")},
 }
 C_GRID = (0.01, 0.1, 1.0, 10.0)
 
@@ -67,6 +72,8 @@ class LogRegModel:
 def select_features(train: pd.DataFrame, feature_set: str) -> tuple:
     groups = FEATURE_SETS[feature_set]
     wanted = [f.name for f in SPEC if f.group in groups]
+    if "emb" in groups:
+        wanted += [c for c in EMB_FEATURES if c in train.columns]
     keep, dropped = [], {}
     for c in wanted:
         s = train[c]

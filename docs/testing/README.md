@@ -1,5 +1,9 @@
 # Team testing guide
 
+**If GROUND is online** (`deploy/README.md`), testers need none of the setup below: open
+`https://<server>/app/` on any phone (iPhone: Share → Add to Home Screen for alarms), and the dashboard at
+`https://<server>/` with the sign-in you were given. Sections 5–6 still apply.
+
 Everything here runs on one laptop, plus phones on the same Wi-Fi. You do **not** need the data or the
 trained models: `runs/` holds ready-made prediction files (the trained flood and heat models replayed on
 a real past day and re-dated to the day they were made).
@@ -33,7 +37,11 @@ Load the test predictions (terminal 2, while the API runs or before starting it)
 cd backend/Ground.Api
 dotnet run -- import ../../docs/testing/runs/test_flood.json
 dotnet run -- import ../../docs/testing/runs/test_heat.json
+dotnet run -- import-outlook ../../docs/testing/runs/outlook.json
 ```
+
+`outlook.json` is a real two-week outlook (live forecast of 2026-12-22, trained models), valid until
+early January; days already over are hidden. Emerie can refresh it with `scripts/nightly_outlook.sh`.
 
 If the files are more than a day old, warnings can't be drafted (their window has ended); ask Emerie
 to regenerate them (`python -m ground.pipeline test-runs --start 2024-01-01 --end 2025-12-31` in `ml/`).
@@ -56,9 +64,10 @@ EXPO_PUBLIC_API_URL=http://<laptop-ip>:5080 npx expo start
 Scan the QR code with Expo Go (Android) or the Camera app (iPhone). You can also change the server
 address later under **About** in the app.
 
-**Optional, the AI advisor:** without a key the advisor returns the matching safety notes in English.
-For generated answers in Pidgin and Yoruba, start the API with an Anthropic API key:
-`ANTHROPIC_API_KEY=... dotnet run --urls http://0.0.0.0:5080` (each question is one paid API call).
+**The advisor** needs nothing extra: a model we trained picks the reviewed answer in your language (D-032).
+Optional generated answers from a free open model on the laptop: install Ollama (ollama.com), run
+`ollama pull qwen2.5:3b`, then start the API with `Advisor__Mode=local` in front of `dotnet run`. Answers
+take 10–30 s on a laptop without a GPU.
 
 ## 5. What to test
 
@@ -76,11 +85,16 @@ OS, and a screenshot.
 6. Review queue: label one item.
 
 **Resident (app)**
+0. Outlook (opens first): tap "Find my area" (or choose from the list), allow notifications, check the
+   14 days of flood and heat levels and the confidence under each day. Turn alarms off and on. Choosing a
+   different area with Yellow or above days should raise a notification.
 7. Warnings: an activated warning appears (pull down to refresh). Change the language. Text that is not
    yet approved by two reviewers says so instead of showing an unreviewed message.
 8. Report: use location, choose severity, send. Try one with a phone number in the description; the
    reviewer should see `[phone]`.
-9. Ask: "Is it safe to walk through flood water?", "My grandmother is dizzy in the heat, what do I do?"
+9. Ask, in each language: "Is it safe to walk through flood water?", "My grandmother is dizzy in the heat,
+   what do I do?", "water dey enter my house wetin I go do", "Ta ni kí n pè nígbà pàjáwìrì", and something
+   off-topic ("who won the match"). Note any wrong answer with the question you typed.
 10. About: read the privacy text.
 
 **Usability study:** after the tasks, fill in `docs/evaluation/sus_tam_questionnaire.md` (participant
@@ -94,4 +108,8 @@ codes only, no names). Only team members until ethics approval arrives.
   Heat development had only 16 heat days, so calibration also uses training out-of-fold predictions.
 - Many heat cells show **Watch**: with so few heat days the model is honestly uncertain.
 - The advisor's safety notes and all message translations are **drafts** awaiting two reviewers.
-- The app is a test build: there is no push notification and no app-store release.
+- The app is a test build with no app-store release. In Expo Go, alarms are local notifications raised when
+  the app refreshes. The installed Android APK gets alarms pushed by the server even when the app is closed
+  (setup: `docs/push_setup.md`).
+- The outlook is validated only for tomorrow; later days are a guide (D-033). Flood Watch appears on most
+  days because of how the weak-label model is calibrated.

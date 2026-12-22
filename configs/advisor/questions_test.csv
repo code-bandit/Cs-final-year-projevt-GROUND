@@ -1,0 +1,61 @@
+intent,lang,question
+before_rain,en,getting my home ready for the storm tonight
+before_rain,pcm,rain dey come wetin I fit arrange before
+before_rain,yo,kí ni kí n ṣètò kí ìjì tó dé
+flood_moving,en,is it ok to wade across the flooded junction
+flood_moving,pcm,I fit pass inside this water with my bike
+flood_moving,yo,ṣé mo lè fi ẹsẹ̀ kọjá omi yìí
+flood_home,en,flood water just came into our living room
+flood_home,pcm,water full our parlour now
+flood_home,yo,omi ti kún ilé wa báyìí
+electricity,en,a live wire is lying in the water outside
+electricity,pcm,wire don cut fall for gutter
+electricity,yo,wáyà iná wà nínú omi níta
+after_flood,en,is the well water ok to drink after the flood
+after_flood,pcm,flood don comot wetin next
+after_flood,yo,ṣé omi kànga dára láti mu lẹ́yìn àgbàrá
+emergency_contacts,en,my neighbour is trapped please who do I call
+emergency_contacts,pcm,emergency dey abeg which number I go call
+emergency_contacts,yo,ẹ jọ̀ọ́ nọ́mbà wo ni kí n pè fún ìrànlọ́wọ́
+report_flood,en,I saw flooding near the market and want to report it
+report_flood,pcm,make I report the flood wey I see
+report_flood,yo,mo rí ìkún omi mo fẹ́ fi ránṣẹ́
+heat_danger,en,why is humid heat worse than dry heat
+heat_danger,pcm,why this humidity dey make heat worse
+heat_danger,yo,kí ló dé tí ọ̀rinrin fi ń mú ooru burú
+heat_safe,en,how do I keep cool at home during the heatwave
+heat_safe,pcm,sun too hot how I go manage
+heat_safe,yo,báwo ni mo ṣe lè fara da ooru yìí
+heat_at_risk,en,is this heat dangerous for my newborn
+heat_at_risk,pcm,old people fit get problem for this heat
+heat_at_risk,yo,ṣé ooru yìí léwu fún ìyá àgbà mi
+heat_exhaustion,en,I feel sick and lightheaded after being in the sun
+heat_exhaustion,pcm,body dey weak me and I dey sweat too much
+heat_exhaustion,yo,ara mi kò yá lẹ́yìn tí mo wà nínú oòrùn
+heat_stroke,en,my aunt is talking nonsense and burning hot
+heat_stroke,pcm,person don collapse for sun e no dey answer
+heat_stroke,yo,ẹnìkan ṣubú lulẹ̀ nínú oòrùn kò dáhùn
+what_ground,en,what is this app for
+what_ground,pcm,who get this app
+what_ground,yo,kí ni áàpù yìí wà fún
+warning_meaning,en,what is the meaning of an amber warning
+warning_meaning,pcm,wetin yellow mean for the app
+warning_meaning,yo,kí ni red warning túmọ̀ sí
+how_estimates,en,how do you predict floods
+how_estimates,pcm,how una take know say flood go happen
+how_estimates,yo,báwo lẹ ṣe ń mọ̀ pé omi máa kún
+privacy,en,does this app track where I go
+privacy,pcm,una dey see where I dey
+privacy,yo,ṣé ẹ ń rí ibi tí mo wà
+greeting,en,good evening
+greeting,pcm,good evening o
+greeting,yo,ẹ kú ìrọ̀lẹ́
+out_of_scope,en,what time does the bank open
+out_of_scope,pcm,where I fit buy phone
+out_of_scope,yo,ibo ni mo ti lè ra fóònù
+warning_status,en,will there be flooding in Bariga today
+warning_status,pcm,warning dey for Yaba today
+warning_status,yo,ṣé ìkìlọ̀ wà fún Yaba lónìí
+outlook,en,what does the next two weeks look like
+outlook,pcm,how next week go be
+outlook,yo,báwo ni ọ̀sẹ̀ méjì tó ń bọ̀ ṣe máa rí

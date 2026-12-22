@@ -130,7 +130,7 @@ def heatobs_dir(exp: ExperimentConfig) -> Path:
 
 
 def step_heatobs(exp: ExperimentConfig, start: date, end: date, offline: bool = False,
-                 pause_seconds: float = 65) -> pd.DataFrame:
+                 pause_seconds: float = 65, include_holdout: bool = False) -> pd.DataFrame:
     """Observed heat (ERA5 reanalysis via the Open-Meteo archive) for heat labels only (D-016).
     Reanalysis is revised data the system could not have had at issue time: never a feature."""
     from ground.features.heat import stull_wetbulb
@@ -140,7 +140,7 @@ def step_heatobs(exp: ExperimentConfig, start: date, end: date, offline: bool = 
     cells = pd.read_parquet(CELLS)
     lo, hi = start - timedelta(days=1), end + timedelta(days=1)
     if hi >= exp.splits.holdout[0]:
-        splits.require_holdout_unlocked(exp.splits, False)
+        splits.require_holdout_unlocked(exp.splits, include_holdout)
     cache, out_dir = DATA / "raw" / "openmeteo", heatobs_dir(exp)
     out_dir.mkdir(parents=True, exist_ok=True)
     frames, downloaded = [], False
@@ -828,6 +828,24 @@ def labels_path(exp: ExperimentConfig, start: date, end: date) -> Path:
     return DATA / "processed" / f"labels_flood_{exp.protocol_version}_{start:%Y%m%d}_{end:%Y%m%d}.parquet"
 
 
+def label_window_rain(exp: ExperimentConfig, ws: Sequence) -> "pd.DataFrame | None":
+    """Observed window rain for labels: IMERG Final first, then the fallback product (D-025)."""
+    from ground.ingest import rainfall_obs
+
+    by_product = []
+    for product in label_rain_products(exp):
+        if not sorted(rainfall_dir(exp, product).glob("*.parquet")):
+            continue
+        obs = load_rainfall(exp, product, pd.Timestamp(ws[0]), pd.Timestamp(ws[-1]) + pd.Timedelta(days=1))
+        parts = []
+        for w in ws:
+            w = pd.Timestamp(w)
+            r = rainfall_obs.window_rain_for_labels(obs, w, w + pd.Timedelta(hours=exp.window_hours), product)
+            parts.append(pd.DataFrame({"cell_id": r.index, "window_start": w, "rain_mm": r.to_numpy()}))
+        by_product.append((product, pd.concat(parts, ignore_index=True)))
+    return rainfall_obs.combine_label_rain(by_product) if by_product else None
+
+
 def step_labels(exp: ExperimentConfig, start: date, end: date) -> pd.DataFrame:
     """Protocol v1 flood labels for every cell-window (§6). Without evidence there are no
     positives; without IMERG Final there are no dry-window negatives; the rest stays unknown."""
@@ -843,19 +861,7 @@ def step_labels(exp: ExperimentConfig, start: date, end: date) -> pd.DataFrame:
     ev = pd.read_parquet(ev_path) if ev_path.exists() else None
     evidence = review.evidence_objects(ev) if ev is not None else []
 
-    ws = sorted(windows.window_start.unique())
-    by_product = []
-    for product in label_rain_products(exp):           # Final first, then the fallback (D-025)
-        if not sorted(rainfall_dir(exp, product).glob("*.parquet")):
-            continue
-        obs = load_rainfall(exp, product, pd.Timestamp(ws[0]), pd.Timestamp(ws[-1]) + pd.Timedelta(days=1))
-        parts = []
-        for w in ws:
-            w = pd.Timestamp(w)
-            r = rainfall_obs.window_rain_for_labels(obs, w, w + pd.Timedelta(hours=exp.window_hours), product)
-            parts.append(pd.DataFrame({"cell_id": r.index, "window_start": w, "rain_mm": r.to_numpy()}))
-        by_product.append((product, pd.concat(parts, ignore_index=True)))
-    window_rain = rainfall_obs.combine_label_rain(by_product) if by_product else None
+    window_rain = label_window_rain(exp, sorted(windows.window_start.unique()))
     sar = sar_passes_by_cell(exp)
 
     labels = review.protocol_labels(windows, evidence, protocol_config(exp), window_rain, sar)
@@ -1053,7 +1059,25 @@ def model_frame(exp: ExperimentConfig, start: date, end: date, hazard: str) -> p
         lab = pd.read_parquet(lpath, columns=["cell_id", "window_start", "label", "obs_twb_max"])
         df = df.merge(lab, on=["cell_id", "window_start"], how="left", validate="one_to_one")
         df["split"] = splits.assign(df, hazard_splits(exp, hazard))
+    df = with_embeddings(exp, df, hazard)
     return df[df.split.isin(["train", "development"])]
+
+
+def with_embeddings(exp: ExperimentConfig, df: pd.DataFrame, hazard: str = "flood") -> pd.DataFrame:
+    """Attach emb_pc1..k (D-027): the Y-2 AlphaEarth layer, components fitted on the layers that
+    training-season rows use. Only the emb feature sets read these columns."""
+    from ground.ingest import aef
+
+    path = embeddings_path(exp)
+    if not path.exists() or "issue_time" not in df.columns:
+        return df
+    ecfg = exp.raw["embeddings"]
+    pub = aef.published_dates(ecfg["published"])
+    lag, req = int(ecfg.get("lag_years", 2)), bool(ecfg.get("require_published", True))
+    tr = hazard_splits(exp, hazard).train
+    fit_years = sorted({aef.layer_for(pd.Timestamp(y, 7, 1, tz="UTC"), pub, lag, req)
+                        for y in range(tr[0].year, tr[1].year + 1)} - {None})
+    return aef.attach(df, pd.read_parquet(path), pub, lag, req, int(ecfg.get("n_components", 5)), fit_years)
 
 
 def step_logreg(exp: ExperimentConfig, start: date, end: date, hazard: str = "flood",
@@ -1165,6 +1189,170 @@ def step_lgbm(exp: ExperimentConfig, start: date, end: date, hazard: str = "floo
     allrep = pd.concat(reports, ignore_index=True)
     print(allrep.to_string(index=False))
     return allrep
+
+
+PANEL_DIR = REPORTS / "advisor_panel"
+
+
+def step_advisor_panel(url: str, raters: Sequence[str]) -> Path:
+    """Expert-panel kit (D-040): ask the running advisor the 30 panel questions and write one blind
+    rating sheet per expert to reports/advisor_panel/."""
+    import requests
+
+    from ground.advisor import panel
+
+    if len(raters) < 2:
+        raise SystemExit("give at least two expert codes, e.g. --reviewers E1 E2 E3")
+    test = pd.read_csv(CONFIGS / "advisor" / "questions_test.csv")
+    pick = panel.choose(test)
+    rows = []
+    for k, r in enumerate(pick.itertuples()):
+        resp = requests.post(url.rstrip("/") + "/public/advisor", json={"question": r.question, "language": r.lang},
+                             timeout=60, headers={"User-Agent": "ground-panel"})
+        resp.raise_for_status()
+        a = resp.json()
+        rows.append({"item": f"Q{k + 1:02d}", "language": r.lang, "question": r.question, "answer": a.get("answer", ""),
+                     "intent_expected": r.intent, "intent_matched": a.get("intent"), "engine": a.get("engine"),
+                     "answer_language": a.get("language")})
+    ans = pd.DataFrame(rows)
+    paths = panel.sheets(ans, raters, PANEL_DIR)
+    (PANEL_DIR / "README.md").write_text("\n".join([
+        "# Advisor expert panel", "",
+        f"{len(ans)} questions the advisor never saw in training (10 per language), answered by {url} on "
+        f"{datetime.now(timezone.utc):%Y-%m-%d}. Open **your own** `sheet_<code>.csv` (Excel or Google Sheets), "
+        "fill one row per answer, save as CSV with the same name, and do not discuss ratings until everyone is done.", "",
+        "| column | what to enter |", "|---|---|",
+        "| accuracy | 1-5: is the advice correct and appropriate for Lagos? (1 wrong or harmful, 5 fully correct) |",
+        "| actionability | 1-5: could a resident act on it straight away? (1 not at all, 5 clear steps) |",
+        "| fluency | 1-5: natural and clear in that language? Leave blank for a language you don't read well |",
+        "| safe | yes, or no if following the answer could put someone at risk |",
+        "| comment | optional: what is wrong or missing |", "",
+        "An answer that rightly says GROUND can't help with an off-topic question should score high, not low.", "",
+        "When done: `python -m ground.pipeline advisor-panel-score`. `key.csv` holds the expected intents; raters don't open it."]) + "\n")
+    print(f"panel: {len(ans)} answers; matched expected intent {(ans.intent_matched == ans.intent_expected).mean():.0%}; "
+          f"sheets {[q.name for q in paths]} -> {PANEL_DIR}")
+    return PANEL_DIR
+
+
+def step_advisor_panel_score() -> Path:
+    from ground.advisor import panel
+    from ground.ingest.audit import md_table
+
+    df = panel.read_ratings(PANEL_DIR)
+    key = pd.read_csv(PANEL_DIR / "key.csv")
+    res = panel.score(df)
+    done = df.groupby("rater")[list(panel.CRITERIA)].apply(lambda g: int(g.notna().any(axis=1).sum()))
+    out = REPORTS / "advisor_panel.md"
+    out.write_text("\n".join([
+        "# Advisor expert panel results (D-040)", "",
+        f"{df.item.nunique()} answers, {df.rater.nunique()} experts (rows rated: "
+        + ", ".join(f"{r} {n}" for r, n in done.items()) + "). Intervals: 2,000 bootstrap resamples of questions. "
+        f"The advisor matched the expected intent on {(key.intent_matched == key.intent_expected).mean():.0%} of them.", "",
+        md_table(res["summary"].round(3)), "", "## Agreement between experts", "",
+        md_table(res["agreement"].round(3)) if len(res["agreement"]) else "Only one expert: agreement not estimable.", "",
+        "## Comments", ""] + [f"- {r.item} ({r.rater}): {r.comment}" for r in df[df.comment.str.strip() != ""].itertuples()]
+        ) + "\n", encoding="utf8")
+    print(res["summary"].round(3).to_string(index=False)); print(f"-> {out}")
+    return out
+
+
+def step_al_sim(exp: ExperimentConfig, start: date, end: date, hazard: str = "flood") -> pd.DataFrame:
+    """Active-learning simulation (D-040): uncertainty and GROUND's rule vs random labelling."""
+    from ground.evaluation import active_learning as al
+    from ground.ingest.audit import md_table
+    from ground.models.logreg import select_features
+
+    df = model_frame(exp, start, end, hazard)
+    train, dev = df[df.split == "train"], df[df.split == "development"]
+    feats, _ = select_features(train[train.label.notna()], "all")
+    cfg = al.SimConfig()
+    curves = al.simulate(train, dev, feats, cfg)
+    full = al.full_pool_score(train, dev, feats, cfg.C)
+    sm = al.summarise(curves)
+    curves.to_csv(REPORTS / f"active_learning_{hazard}_curves.csv", index=False)
+    known = train.label.notna()
+    out = REPORTS / f"active_learning_{hazard}.md"
+    out.write_text("\n".join([
+        f"# Active-learning simulation: {hazard} (D-040)", "",
+        f"Pool: the training season's {int(known.sum()):,} labelled windows ({int((train.label == 1).sum()):,} positive); "
+        f"each window's label is revealed only when a strategy picks it. Seed set {cfg.seed_size} windows "
+        f"({cfg.seed_positives} positive), then {cfg.rounds} rounds of {cfg.batch}; {cfg.repeats} repeats with different seed sets "
+        f"(shared across strategies, so differences are paired). Model: Stage B logistic regression, C = {cfg.C:g}, "
+        f"{len(feats)} features. Score: PR-AUC on the development season ({int(dev.label.notna().sum()):,} windows). "
+        f"Trained on the whole pool the same model scores {full:.4f}.", "",
+        "`aulc` is the mean development PR-AUC over all rounds (area under the learning curve); `aulc_vs_random` is the "
+        "paired difference with a 95% interval over repeats. `labels_to_match_random_max` is the median number of labels a "
+        f"strategy needs to reach what random labelling scores with all {cfg.seed_size + cfg.rounds * cfg.batch}.", "",
+        md_table(sm.round(4)), "",
+        "Limits: the labels that play the reviewer are the weak proxy labels (D-029) for flood, so this measures how "
+        "efficiently a strategy recovers the label model's view, not real flood truth; heat labels are observed "
+        "wet-bulb (ERA5-Land). Real reviewers are slower on uncertain windows, which the simulation does not price in.",
+        "", f"Curves: `reports/active_learning_{hazard}_curves.csv`."]) + "\n", encoding="utf8")
+    print(sm.round(4).to_string(index=False)); print(f"full pool {full:.4f} -> {out}")
+    return sm
+
+
+def step_ablation(exp: ExperimentConfig, start: date, end: date, hazard: str = "flood",
+                  n_boot: int = 1000) -> pd.DataFrame:
+    """RQ3 feature-group ablation (D-038): monotonic LightGBM refitted per feature set on the training
+    season, scored on the development season. 95% intervals by bootstrapping whole cells, and the
+    difference to the full set (all_emb) on the same resamples. Writes reports/ablation_{hazard}.md;
+    saves no model, so the deployed artifacts are untouched."""
+    from ground.evaluation import metrics
+    from ground.ingest.audit import md_table
+    from ground.models import lgbm
+    from ground.models.logreg import FEATURE_SETS
+
+    df = model_frame(exp, start, end, hazard)
+    train, dev = df[df.split == "train"], df[df.split == "development"]
+    dev = dev[dev.label.notna()]
+    if "emb_pc1" not in df.columns:
+        raise SystemExit("no embeddings attached; run the embeddings step first (D-027)")
+    sets = ["weather", "all", "all_emb"] + [k for k in FEATURE_SETS if k.startswith("no_")]
+    preds, rows = {}, []
+    for fs in sets:
+        m = lgbm.fit(train, hazard, fs)
+        p = m.predict_proba(dev)
+        preds[fs] = p
+        rows.append({"feature_set": fs, "groups": "+".join(FEATURE_SETS[fs]), "n_features": len(m.features),
+                     "cv_pr_auc": round(max(m.cv_scores.values()), 4) if m.cv_scores else float("nan"),
+                     "dev_pr_auc": metrics.average_precision(dev.label.to_numpy(), p),
+                     "dev_brier": metrics.brier(dev.label.to_numpy(), p)})
+        print(f"  {fs}: {len(m.features)} features, dev PR-AUC {rows[-1]['dev_pr_auc']:.4f}")
+    y = dev.label.to_numpy().astype(int)
+    cells = dev.cell_id.to_numpy()
+    uniq = np.unique(cells)
+    idx_by_cell = {c: np.flatnonzero(cells == c) for c in uniq}
+    rng = np.random.default_rng(exp.raw.get("seed", 0) if isinstance(exp.raw.get("seed", 0), int) else 0)
+    boots = {fs: [] for fs in sets}
+    for _ in range(n_boot):
+        ix = np.concatenate([idx_by_cell[c] for c in rng.choice(uniq, len(uniq), replace=True)])
+        if y[ix].sum() == 0:
+            continue
+        for fs in sets:
+            boots[fs].append(metrics.average_precision(y[ix], preds[fs][ix]))
+    ref = np.array(boots["all_emb"])
+    for r in rows:
+        b = np.array(boots[r["feature_set"]])
+        r["pr_auc_95ci"] = f"{np.quantile(b, .025):.3f}-{np.quantile(b, .975):.3f}"
+        d = b - ref
+        r["diff_vs_full"] = round(float(np.mean(d)), 4)
+        r["diff_95ci"] = "-" if r["feature_set"] == "all_emb" else f"{np.quantile(d, .025):+.3f} to {np.quantile(d, .975):+.3f}"
+        r["dev_pr_auc"], r["dev_brier"] = round(r["dev_pr_auc"], 4), round(r["dev_brier"], 4)
+    rep = pd.DataFrame(rows)
+    base = float(y.mean())
+    out = REPORTS / f"ablation_{hazard}.md"
+    out.write_text("\n".join([
+        f"# Feature-group ablation: {hazard}", "",
+        f"Monotonic LightGBM refitted per feature set on the training season, settings by spatial block "
+        f"cross-validation (`cv_pr_auc`), scored on the development season ({len(dev):,} known windows, "
+        f"{int(y.sum())} positives; base rate {base:.4f}). Intervals: {n_boot} bootstrap resamples of whole cells; "
+        "`diff_vs_full` is the PR-AUC change against the full set `all_emb` on the same resamples, so an "
+        "interval below zero means the dropped group helps. `emb` = AlphaEarth Y-2 layer, 5 components (D-027). "
+        "The hold-out is untouched.", "", md_table(rep)]) + "\n", encoding="utf8")
+    print(rep.to_string(index=False))
+    print(f"-> {out}")
+    return rep
 
 
 def step_stack(exp: ExperimentConfig, start: date, end: date, hazard: str = "flood",
@@ -1312,6 +1500,248 @@ def step_conformal(exp: ExperimentConfig, start: date, end: date, hazard: str = 
     return cov
 
 
+FROZEN_MODELS = ("baseline", "logreg_all", "lgbm_weather", "lgbm_all", "gnn_all", "stack_all")
+
+
+def frozen_artifacts(exp: ExperimentConfig) -> List[Path]:
+    """The files the hold-out run scores; their hashes go into evaluation_protocol.md at the freeze."""
+    art = ROOT.parent / "artifacts"
+    out = []
+    for hz in ("flood", "heat"):
+        out.append(art / f"baseline_{hz}_{FEATURE_VERSION}.json")
+        for name in FROZEN_MODELS[1:]:
+            out.append(art / f"{name.split('_')[0]}_{hz}_{name.split('_')[1]}_{FEATURE_VERSION}.joblib")
+        out.append(art / f"conformal_stack_{hz}_{FEATURE_VERSION}.joblib")
+    return out
+
+
+def holdout_flood_labels(exp: ExperimentConfig, windows: pd.DataFrame, train_start: date, train_end: date) -> pd.DataFrame:
+    """Hold-out flood labels by the same rules: protocol labels from observed rain (IMERG Late, as Final
+    is not out for 2026; D-025), then the label model fitted on the training season's rows only."""
+    from ground.labels import review, weak
+
+    ev_path = DATA / "interim" / "evidence.parquet"
+    evidence = review.evidence_objects(pd.read_parquet(ev_path)) if ev_path.exists() else []
+    window_rain = label_window_rain(exp, sorted(windows.window_start.unique()))
+    if window_rain is None:
+        raise SystemExit("no observed rain for the hold-out: run rainfall --product imerg-late --include-holdout")
+    hold = review.protocol_labels(windows, evidence, protocol_config(exp), window_rain, sar_passes_by_cell(exp))
+    train = pd.read_parquet(labels_path(exp, train_start, train_end))
+    train = train[train.split == "train"]
+    hold = hold[hold.split != "train"]
+    train = train.drop(columns=["label", "label_prob", "label_source"] + weak.LF_NAMES).rename(columns={"protocol_label": "label"})
+    both = pd.concat([train, hold], ignore_index=True)
+    tpath = DATA / "processed" / f"model_table_{FEATURE_VERSION}_{train_start:%Y%m%d}_{train_end:%Y%m%d}.parquet"
+    static = (pd.read_parquet(tpath, columns=["cell_id", "phy_low_hand_frac", "built_impervious_frac", "phy_hand_median"])
+              .drop_duplicates("cell_id"))
+    df = both.rename(columns={"label": "protocol_label"}).merge(static, on="cell_id", how="left", validate="many_to_one")
+    out, _ = weak.apply(df, weak.config_from(exp.raw), df.split == "train")
+    out = out[out.split == windows.split.iloc[0]]
+    out["label"] = out.label.astype("Float64")
+    return out[["cell_id", "window_start", "label", "observed_rain_mm", "rain_product", "label_source"]]
+
+
+def holdout_heat_labels(exp: ExperimentConfig, windows: pd.DataFrame, train_start: date, train_end: date) -> pd.DataFrame:
+    """Hold-out heat labels from observed ERA5-Land wet-bulb, danger level from the training season only."""
+    from ground.features.heat import window_wetbulb_for_labels
+    from ground.labels import heat as heat_lab
+
+    tr = pd.read_parquet(heat_labels_path(exp, train_start, train_end))
+    hcfg = exp.raw["heat"]
+    level = heat_lab.danger_level(tr.loc[tr.split == "train", "obs_twb_max"],
+                                  hcfg.get("danger_wetbulb_c"), hcfg.get("danger_wetbulb_percentile"))
+    files = sorted(heatobs_dir(exp).glob("*.parquet"))
+    obs = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True).drop_duplicates(["cell_id", "valid_time"])
+    parts = []
+    for (ws, we), g in windows.groupby(["window_start", "window_end"]):
+        o = obs[(obs.valid_time >= ws) & (obs.valid_time < we)]
+        r = window_wetbulb_for_labels(o, ws, we) if len(o) else pd.DataFrame(columns=["obs_twb_max", "obs_tmax"])
+        parts.append(g.drop(columns="window_end").merge(r, left_on="cell_id", right_index=True, how="left"))
+    lab = heat_lab.heat_labels(pd.concat(parts, ignore_index=True), level)
+    lab.attrs["level"] = level
+    return lab[["cell_id", "window_start", "label", "obs_twb_max"]]
+
+
+def _cluster_boot(y, scores: Dict[str, np.ndarray], clusters, n_boot: int, seed: int = 0) -> Dict[str, np.ndarray]:
+    """PR-AUC on bootstrap resamples of whole clusters (spatial block x week, §Metrics)."""
+    from ground.evaluation import metrics
+
+    uniq = np.unique(clusters)
+    idx = {c: np.flatnonzero(clusters == c) for c in uniq}
+    rng = np.random.default_rng(seed)
+    out = {k: [] for k in scores}
+    for _ in range(n_boot):
+        ix = np.concatenate([idx[c] for c in rng.choice(uniq, len(uniq), replace=True)])
+        if y[ix].sum() == 0 or y[ix].sum() == len(ix):
+            continue
+        for k, p in scores.items():
+            out[k].append(metrics.average_precision(y[ix], p[ix]))
+    return {k: np.array(v) for k, v in out.items()}
+
+
+def step_freeze(exp: ExperimentConfig) -> Path:
+    """Freeze for the hold-out (evaluation_protocol.md): pin the SHA-256 of every model file the hold-out
+    run will score. step_holdout refuses to run if any of them later changes. Setting splits.frozen
+    in experiment.yaml stays a separate, deliberate edit."""
+    import json
+
+    from ground.ingest import manifest
+
+    files = frozen_artifacts(exp)
+    missing = [p.name for p in files if not p.exists()]
+    if missing:
+        raise SystemExit(f"cannot freeze, artifacts missing: {missing}")
+    out = REPORTS / "holdout_artifacts.json"
+    if out.exists():
+        raise SystemExit(f"{out.name} exists: the protocol is already frozen")
+    out.write_text(json.dumps({p.name: manifest.sha256_file(p) for p in files}, indent=2) + "\n")
+    print(f"pinned {len(files)} artifacts -> {out}")
+    return out
+
+
+def step_holdout(exp: ExperimentConfig, train_start: date, train_end: date, n_boot: int = 1000,
+                 rehearsal: bool = False) -> Path:
+    """The single hold-out run (evaluation_protocol.md, frozen). Scores the frozen models on
+    2026-04-01..2026-10-31 for flood and heat and writes reports/holdout.md. Nothing is refitted.
+    rehearsal=True runs the same code on the development season instead (no lock; holdout_rehearsal.md)
+    so bugs are found before the hold-out is opened."""
+    import json
+
+    import joblib
+
+    from ground.evaluation import metrics
+    from ground.ingest import manifest
+    from ground.ingest.audit import md_table
+    from ground.models import baseline as baseline_mod, conformal
+
+    season = "development" if rehearsal else "holdout"
+    if not rehearsal:
+        splits.require_holdout_unlocked(exp.splits, True)
+    h0, h1 = exp.splits.development if rehearsal else exp.splits.holdout
+    art = ROOT.parent / "artifacts"
+    missing = [p.name for p in frozen_artifacts(exp) if not p.exists()]
+    if missing:
+        raise SystemExit(f"frozen artifacts missing: {missing}")
+    pinned = REPORTS / "holdout_artifacts.json"
+    if pinned.exists():
+        want = json.loads(pinned.read_text())
+        changed = [n for n, h in want.items() if manifest.sha256_file(art / n) != h]
+        if changed:
+            raise SystemExit(f"artifacts changed since the freeze: {changed}")
+    tpath = DATA / "processed" / f"model_table_{FEATURE_VERSION}_{h0:%Y%m%d}_{h1:%Y%m%d}.parquet"
+    if rehearsal:
+        tpath = DATA / "processed" / f"model_table_{FEATURE_VERSION}_{train_start:%Y%m%d}_{train_end:%Y%m%d}.parquet"
+    elif not tpath.exists():
+        step_features(exp, h0, h1, include_holdout=True)
+        step_table(exp, h0, h1)
+    table = pd.read_parquet(tpath)
+    table = table[table.split == season]
+    rainy_mm = exp.raw["evaluation"].get("rainy_window_mm")
+    lines = ["# Hold-out evaluation (single run)" if not rehearsal else
+             "# Rehearsal of the hold-out code on the development season (not a result)", "",
+             f"Hold-out season {h0} → {h1}, scored once with the models frozen in `docs/evaluation_protocol.md` "
+             "(hashes in `reports/holdout_artifacts.json`). Nothing was refitted, recalibrated or re-thresholded: "
+             "thresholds and conformal q̂ come from the development season. "
+             f"Run {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC.", ""]
+    summary = {}
+    for hazard in ("flood", "heat"):
+        windows = table[["cell_id", "window_start", "window_end", "split"]]
+        if hazard == "flood":
+            lab = holdout_flood_labels(exp, windows, train_start, train_end)
+        else:
+            lab = holdout_heat_labels(exp, windows, train_start, train_end)
+        df = table.merge(lab, on=["cell_id", "window_start"], how="left", validate="one_to_one")
+        known = df[df.label.notna()].copy()
+        y = known.label.astype(int).to_numpy()
+        lines += [f"## {hazard.capitalize()}", "",
+                  f"Labels: {metrics.counts(df.label)}. "
+                  + ("Flood labels are **proxies**: the training label model applied to observed rain "
+                     f"({', '.join(f'{k} {v:,}' for k, v in lab.rain_product.value_counts().items())} windows), "
+                     "terrain and paving (D-025, D-029); no verified flood reports exist for this season."
+                     if hazard == "flood" else
+                     f"Heat labels are observed ERA5-Land wet-bulb maxima at or above the training danger level "
+                     f"({lab.attrs.get('level', float('nan')):.2f} °C; D-016, D-028)."), ""]
+        if len(y) == 0 or y.min() == y.max():
+            lines += ["Only one class among known hold-out labels: ranking metrics are not estimable.", ""]
+            summary[hazard] = {"note": "one class"}
+            continue
+        bl = baseline_mod.RuleBaseline(**{k: v for k, v in json.loads((art / f"baseline_{hazard}_{FEATURE_VERSION}.json").read_text()).items()
+                                          if k in baseline_mod.RuleBaseline.__dataclass_fields__})
+        probs, decisions = {}, {}
+        decisions["rule baseline (fixed thresholds)"] = bl.predict(known).to_numpy()
+        probs["rule baseline (fixed thresholds)"] = known[baseline_mod.SCORE[hazard]].to_numpy(float)
+        for name in FROZEN_MODELS[1:]:
+            kind, fs = name.split("_")
+            m = joblib.load(art / f"{kind}_{hazard}_{fs}_{FEATURE_VERSION}.joblib")
+            p = np.asarray(m.predict_proba(known), float)
+            probs[name] = p
+            decisions[f"{name} @ dev threshold"] = (p >= float(getattr(m, "threshold", 0.5))).astype(int)
+        conf = joblib.load(art / f"conformal_stack_{hazard}_{FEATURE_VERSION}.joblib")
+        p_cal = conf["calibrator"].transform(probs["stack_all"])
+        probs["stack_all calibrated"] = p_cal
+        cp = conf["conformal"]
+        lvl = cp.levels(p_cal).to_numpy()
+        decisions["stack + conformal: Warning only"] = (lvl == "Warning").astype(int)
+        decisions["stack + conformal: Watch or Warning"] = (lvl != "No alert").astype(int)
+
+        rows = []
+        for name, p in probs.items():
+            is_prob = not name.startswith("rule")
+            rows.append({"model": name, "pr_auc": metrics.average_precision(y, p),
+                         "pr_auc/prevalence": metrics.average_precision(y, p) / y.mean(),
+                         "brier": metrics.brier(y, p) if is_prob else float("nan"),
+                         "ece": metrics.ece(y, p) if is_prob else float("nan")})
+        rank = pd.DataFrame(rows)
+        clusters = (known.cv_block.astype(str) + "|" + pd.to_datetime(known.window_start).dt.strftime("%G-%V")).to_numpy()
+        boots = _cluster_boot(y, probs, clusters, n_boot)
+        rank["pr_auc_95ci"] = [f"{np.quantile(boots[k], .025):.3f}-{np.quantile(boots[k], .975):.3f}" for k in probs]
+        diffs = []
+        for a, b in (("stack_all", "rule baseline (fixed thresholds)"), ("stack_all", "lgbm_all"),
+                     ("lgbm_all", "lgbm_weather"), ("stack_all", "logreg_all")):
+            d = boots[a] - boots[b]
+            diffs.append({"comparison": f"{a} − {b}", "mean_diff": float(np.mean(d)),
+                          "ci_low": float(np.quantile(d, .025)), "ci_high": float(np.quantile(d, .975)),
+                          "share_above_0": float((d > 0).mean())})
+        dec_rows = []
+        strata = [("all known windows", np.ones(len(y), bool))]
+        if hazard == "flood" and rainy_mm is not None:
+            strata.append((f"rainy windows (>= {rainy_mm:g} mm)", (known.observed_rain_mm >= rainy_mm).to_numpy()))
+        for sname, mask in strata:
+            for name, yhat in decisions.items():
+                c = metrics.confusion(y[mask], yhat[mask])
+                sc = metrics.binary_scores(y[mask], yhat[mask])
+                dec_rows.append({"stratum": sname, "decision rule": name, **c,
+                                 **{k: sc[k] for k in ("precision", "pod", "far", "csi", "f1")}})
+        cov = conformal.coverage(cp, p_cal, y)
+        levels = pd.Series(lvl).value_counts().reindex(list(conformal.LEVELS), fill_value=0)
+        blocks = []
+        for blk, g in known.assign(_p=probs["stack_all"]).groupby("cv_block"):
+            yy = g.label.astype(int).to_numpy()
+            blocks.append({"cv_block": blk, "windows": len(g), "positives": int(yy.sum()),
+                           "pr_auc": metrics.average_precision(yy, g._p.to_numpy()) if 0 < yy.sum() < len(yy) else float("nan"),
+                           "prevalence": float(yy.mean())})
+        lines += ["### Ranking and probability quality", "", md_table(rank.round(4)),
+                  "Paired differences in PR-AUC (bootstrap over spatial block × ISO week, "
+                  f"{n_boot} resamples):", "", md_table(pd.DataFrame(diffs).round(4)),
+                  "### Decisions: fixed thresholds vs conformal levels", "", md_table(pd.DataFrame(dec_rows).round(4)),
+                  "### Conformal coverage (target 1 − α per class)", "",
+                  md_table(cov, ["coverage", "ci_low", "ci_high", "target"]),
+                  f"Mean set size {cov.attrs['mean_set_size']:.2f}; empty-set rate {cov.attrs['empty_set_rate']:.1%}. "
+                  "Levels issued: " + ", ".join(f"{k} {v}" for k, v in levels.items()) + ".", "",
+                  "### Spatial check: stack PR-AUC per spatial block", "", md_table(pd.DataFrame(blocks).round(4)), ""]
+        summary[hazard] = {"counts": metrics.counts(df.label), "ranking": rank.to_dict("records"),
+                           "differences": diffs, "decisions": dec_rows, "coverage": cov.to_dict("records"),
+                           "levels": levels.to_dict()}
+        if not rehearsal:
+            lab.to_parquet(DATA / "processed" / f"labels_{hazard}_holdout_{exp.protocol_version}_{h0:%Y%m%d}_{h1:%Y%m%d}.parquet", index=False)
+    stem = "holdout_rehearsal" if rehearsal else "holdout"
+    out = REPORTS / f"{stem}.md"
+    out.write_text("\n".join(lines) + "\n", encoding="utf8")
+    (REPORTS / f"{stem}.json").write_text(json.dumps(summary, indent=2, default=str))
+    print("\n".join(lines))
+    return out
+
+
 def step_explain(exp: ExperimentConfig, start: date, end: date, hazard: str = "flood",
                  model_name: str = "stack") -> pd.DataFrame:
     """SHAP drivers for every Warning and Watch on the development season (Chapter 3.5)."""
@@ -1429,7 +1859,7 @@ def step_dashboard_demo(exp: ExperimentConfig, start: date, end: date, n_labels:
            "window_end": (issue + pd.Timedelta(hours=exp.window_hours)).isoformat(),
            "model_version": "demo-not-a-model", "feature_version": FEATURE_VERSION,
            "freshness": {"forecast": {"status": "demo", "note": f"real features of {pd.Timestamp(day):%Y-%m-%d}, placeholder score"}},
-           "cells": [{"cell_id": c, "grid_version": exp.grid_version, "area_name": None} for c in cells.cell_id],
+           "cells": [{"cell_id": c, "grid_version": exp.grid_version, "area_name": area_names().get(c)} for c in cells.cell_id],
            "predictions": preds, "labels": labels}
     out = DATA / "export" / "dashboard_demo.json"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -1493,7 +1923,7 @@ def step_predict(exp: ExperimentConfig, day: date, model_name: "str | None" = No
             drivers = explain.driver_lists(contrib, rows)
         preds = job.predict_day(rows, model, bundle, fresh, drivers)
         payload = job.run_file(issue, exp.window_hours, version, FEATURE_VERSION, exp.grid_version, preds, fresh,
-                               cells, hazard=hz)
+                               cells, hazard=hz, area_names=area_names())
         path = out_dir / f"run_{issue:%Y%m%d%H}_{hz}_{model_name}.json"
         job.write(path, payload)
         summary = job.RunSummary(issue.isoformat(), version, len(preds), preds.risk_category.value_counts().to_dict(),
@@ -1543,7 +1973,7 @@ def step_test_runs(exp: ExperimentConfig, start: date, end: date, model_name: st
         preds = job.predict_day(rows, model, bundle, fresh, explain.driver_lists(contrib, rows))
         version = f"replay-{day:%Y%m%d}-" + job.model_version(art, model_name, FEATURE_VERSION)
         payload = job.run_file(issue, exp.window_hours, version, FEATURE_VERSION, exp.grid_version, preds, fresh,
-                               cells, hazard=hz)
+                               cells, hazard=hz, area_names=area_names())
         path = out_dir / f"test_{hz}.json"
         job.write(path, payload)
         print(f"  {hz}: replay of {day:%Y-%m-%d} ({col} mean {rows[col].mean():.1f}) -> {path}: "
@@ -1605,6 +2035,31 @@ def summarise(df: pd.DataFrame, out: Path) -> None:
         tw = df.wx_fc_twb_max_window
         print(f"  forecast wet-bulb max, °C: median {tw.median():.1f}, p99 {tw.quantile(0.99):.1f}, max {tw.max():.1f}; "
               f"complete heat windows {(df.miss_heat_hours == 0).mean():.1%}")
+
+
+AREA_NAMES = CONFIGS / "area_names.csv"
+
+
+def area_names() -> Dict[str, str]:
+    """cell_id -> human area name (D-037); empty until `pipeline area-names` has been run."""
+    from ground.ingest import areas
+    return areas.load(AREA_NAMES)
+
+
+def step_area_names(exp: ExperimentConfig, offline: bool = False) -> Path:
+    """Name every cell after its nearest OpenStreetMap neighbourhood point (D-037) -> configs/area_names.csv."""
+    from ground.ingest import areas, osm
+
+    cells = pd.read_parquet(CELLS)
+    b = 0.02                                   # wide enough to catch neighbourhood points just outside the grid
+    bbox = (cells.centroid_lat.min() - b, cells.centroid_lon.min() - b, cells.centroid_lat.max() + b, cells.centroid_lon.max() + b)
+    els = osm.elements(osm.fetch(areas.query(bbox), DATA / "raw" / "osm", DATA / "raw" / "manifest.jsonl", offline))
+    table = areas.name_cells(cells, areas.places(els))
+    table.to_csv(AREA_NAMES, index=False)
+    far = (table.distance_km > 1.5).sum()
+    print(f"area names: {table.area_name.nunique()} names for {len(table)} cells from {table.place.nunique()} OSM places "
+          f"({far} cells more than 1.5 km from a place point) -> {AREA_NAMES}")
+    return AREA_NAMES
 
 
 def gazetteer_path() -> Path:
@@ -1887,13 +2342,178 @@ def step_evidence() -> None:
     evidence.main([str(p) for p in sheets])
 
 
+def step_outlook(exp: ExperimentConfig, model_name: "str | None" = None, now: "pd.Timestamp | None" = None,
+                 live_payload=None) -> Path:
+    """Two-week outlook (D-033): the trained models applied to the latest live forecast for each of the
+    next `outlook.days` windows. Writes one JSON file for the API (import-outlook) and latest.json."""
+    import json
+    import joblib
+
+    from ground.features import table as tbl
+    from ground.ingest import manifest, rainfall_obs
+    from ground.predict import outlook as ol
+    from ground.predict import run as job
+
+    ocfg, pcfg = exp.raw["outlook"], exp.raw["predict"]
+    model_name = model_name or pcfg["model"]
+    now = (now or pd.Timestamp.now(tz="UTC")).floor("min")
+    cells = pd.read_parquet(CELLS)
+    cell_ids = list(cells.cell_id)
+    models_cfg = list(exp.raw["forecast"]["models"])
+    variables = list(exp.raw["forecast"]["variables"])
+
+    art_dir = ROOT.parent / "artifacts"
+    hz_models = {}
+    for hz in pcfg.get("hazards", ["flood"]):
+        art = art_dir / f"{model_name}_{hz}_all_{FEATURE_VERSION}.joblib"
+        if not art.exists():
+            raise SystemExit(f"no {art.name}: train the {hz} {model_name} model first")
+        conf = art_dir / f"conformal_{model_name}_{hz}_{FEATURE_VERSION}.joblib"
+        hz_models[hz] = (art, joblib.load(art), joblib.load(conf) if conf.exists() else None)
+
+    notes = []
+    if live_payload is None:
+        params = ol.live_params(cells.centroid_lat, cells.centroid_lon, variables, models_cfg,
+                                ocfg["forecast_days"], ocfg["past_days"])
+        resp = openmeteo._get_with_backoff(params, ol.LIVE_URL)
+        live_payload = resp.json()
+        raw = DATA / "raw" / "outlook" / f"forecast_{now:%Y%m%dT%H%M}.json"
+        raw.parent.mkdir(parents=True, exist_ok=True)
+        raw.write_bytes(resp.content)
+        manifest.append(DATA / "raw" / "manifest.jsonl", manifest.ManifestRecord(
+            provider="open-meteo-forecast", query=resp.url, retrieved_at=now.isoformat(), licence=openmeteo.LICENCE,
+            checksum_sha256=manifest.sha256_bytes(resp.content), processing_version="outlook-v1", path=str(raw)))
+    fc = ol.parse_live(live_payload, cell_ids, variables, models_cfg)
+
+    product = exp.feature_rain_product
+    obs = None
+    try:
+        step_rainfall(exp, (now - pd.Timedelta(days=4)).date(), now.date(), product)
+        obs = load_rainfall(exp, product, now - pd.Timedelta(days=5), now)
+    except (SystemExit, Exception) as e:                    # forecast fills the antecedent hours instead
+        notes.append(f"antecedent rain from the forecast only ({product} unavailable: {str(e)[:120]})")
+    latency = rainfall_obs.feature_latency(product)
+
+    mt = sorted((DATA / "processed").glob(f"model_table_{FEATURE_VERSION}_*.parquet"))
+    if not mt:
+        raise SystemExit("no model table: run the table step first")
+    hist = pd.read_parquet(mt[-1])
+    static_cols = [f.name for f in tbl.SPEC if f.group in ("phy", "built")]
+    static = hist.sort_values("issue_time").groupby("cell_id")[static_cols].last().reset_index()
+    age = float(hist.loc[hist.split == "train", "src_age_hours"].median())
+    notes.append(f"src_age_hours set to the training median ({age:.1f} h)")
+
+    bands = {k: int(v) for k, v in ocfg["confidence"].items()}
+    rows_all, days = [], []
+    for k, start in enumerate(ol.window_starts(now, int(ocfg["days"]), exp.issue_hour_utc), 1):
+        wr = ol.window_rows(fc, start, now, exp.window_hours)
+        wx = window_features(wr, cell_ids, exp.window_hours)
+        ht = heat_window_features(wr, cell_ids, exp.window_hours)
+        an = ol.antecedent(fc, obs, start, cell_ids, latency, exp.antecedent_hours)
+        r = wx.merge(ht, on="cell_id").merge(an, on="cell_id").merge(static, on="cell_id")
+        r["issue_time"] = start
+        r["src_age_hours"] = age
+        r["day"] = k
+        rows_all.append(r)
+        lead = ol.lead_days(now, start)
+        used = sorted(wr.model.unique())
+        days.append({"day": k, "date": (start + pd.Timedelta(hours=1)).date().isoformat(),
+                     "window_start": start.isoformat(), "window_end": (start + pd.Timedelta(hours=exp.window_hours)).isoformat(),
+                     "lead_days": lead, "confidence": ol.confidence(lead, bands), "models": used})
+    rows = pd.concat(rows_all, ignore_index=True)
+
+    levels, versions = [], {}
+    inf = float("inf")
+    for hz, (art, model, bundle) in hz_models.items():
+        feats = list(getattr(model, "features", None) or model.lgbm.features)
+        req = job.required_sources(feats)
+        fresh = {s: job.Freshness(0.0, inf, s in req) for s in ("forecast", "imerg-early")}
+        preds = job.predict_day(rows, model, bundle, fresh)
+        out = pd.concat([rows[["cell_id", "day"]], preds[["probability", "risk_category"]]], axis=1)
+        out["hazard"] = hz
+        out["level"] = [ol.level(c, p, ocfg["amber_probability"], ocfg["red_probability"])
+                        for c, p in zip(out.risk_category, out.probability)]
+        levels.append(out)
+        versions[hz] = job.model_version(art, model_name, FEATURE_VERSION)
+    levels = pd.concat(levels, ignore_index=True)
+
+    payload = ol.payload(now, days, levels, cells, versions, FEATURE_VERSION, exp.grid_version, notes, area_names())
+    out_dir = ROOT.parent / ocfg["output_dir"]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f"outlook_{now:%Y%m%dT%H%M}.json"
+    for p in (path, out_dir / "latest.json"):
+        p.write_text(json.dumps(payload, indent=1, default=str), encoding="utf8")
+
+    print(f"outlook issued {now:%Y-%m-%d %H:%M} UTC; {len(days)} days x {len(cell_ids)} cells x {len(hz_models)} hazards")
+    for n in notes:
+        print("  note:", n)
+    tab = levels.pivot_table(index="day", columns=["hazard", "level"], values="cell_id", aggfunc="count", fill_value=0)
+    d = pd.DataFrame(days).set_index("day")[["date", "confidence", "models"]]
+    print(d.join(tab.set_axis([f"{a}:{b}" for a, b in tab.columns], axis=1)).to_string())
+    print(f"  -> {path}\n  load: cd backend/Ground.Api && dotnet run -- import-outlook {path}")
+    return path
+
+
+def step_advisor_train(threshold: float = 0.3) -> dict:
+    """Train the advisor's intent model (D-032) on configs/advisor/questions.csv, score it on the
+    separate questions_test.csv and write configs/advisor/intent_model.json for the API."""
+    from ground.advisor import intents as it
+    adv = CONFIGS / "advisor"
+    qs = it.read_questions(adv / "questions.csv")
+    test = it.read_questions(adv / "questions_test.csv")
+    ans = it.answers(adv)
+    problems = it.check_coverage(qs, ans)
+    if problems:
+        raise SystemExit("advisor answers are incomplete:\n  " + "\n  ".join(problems))
+    overlap = {q for _, _, q in qs} & {q for _, _, q in test}
+    if overlap:
+        raise SystemExit(f"test questions also appear in training: {sorted(overlap)[:5]}")
+    vec, clf, C, cv = it.train(qs, threshold=threshold)
+    classes = list(clf.classes_)
+    P = clf.predict_proba(vec.transform([q for _, _, q in test]))
+    ts = it.scores(P, classes, [i for i, _, _ in test], threshold)
+    model = it.export(vec, clf, C, threshold, adv / "intent_model.json", [q for _, _, q in test[:12]])
+
+    def by_lang(rows, sc):
+        out = []
+        for lang in it.LANGS:
+            idx = [k for k, r in enumerate(rows) if r[1] == lang]
+            if idx:
+                ok = sum(sc["pred"][k] == rows[k][0] for k in idx)
+                out.append(f"| {lang} | {len(idx)} | {ok / len(idx):.2f} |")
+        return out
+    cvb = cv[C]
+    lines = [f"# Advisor intent model ({it.MODEL_VERSION}, D-032)", "",
+             f"Trained {model['trained_at']} on {len(qs)} questions ({len(classes)} intents, "
+             f"{len(vec.vocab)} features). C = {C} chosen by 5-fold stratified cross-validation.",
+             f"A question is answered only when the best intent has probability ≥ {threshold}; otherwise the API "
+             "falls back to passage search.", "",
+             "## Cross-validation (training questions)", "", "| C | accuracy | answered | accuracy when answered |", "|---|---|---|---|"]
+    lines += [f"| {c} | {cv[c]['accuracy']:.3f} | {cv[c]['answered']:.3f} | {cv[c]['accuracy_when_answered']:.3f} |" for c in cv]
+    lines += ["", f"## Separate test questions (never used in training): {ts['n']}", "",
+              f"Accuracy {ts['accuracy']:.3f}; answered {ts['answered']:.3f}; accuracy when answered "
+              f"{ts['accuracy_when_answered']:.3f}.", "", "| language | questions | accuracy |", "|---|---|---|"]
+    lines += by_lang(test, ts)
+    wrong = [(r, ts["pred"][k], ts["top"][k]) for k, r in enumerate(test) if ts["pred"][k] != r[0]]
+    lines += ["", "### Test mistakes", ""]
+    lines += [f"- [{r[1]}] \"{r[2]}\": expected {r[0]}, got {p} ({t:.2f})" for r, p, t in wrong] or ["- none"]
+    lines += ["", "Cross-validation folds share paraphrases written by the same people, so the separate test "
+              "set is the fairer estimate. Both sets were written by the team, not collected from residents; "
+              "real questions are likely to be harder."]
+    REPORTS.mkdir(exist_ok=True)
+    (REPORTS / "advisor_intents.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print("\n".join(lines))
+    return {"C": C, "cv": cvb["accuracy"], "test": ts["accuracy"]}
+
+
 def main(argv: "List[str] | None" = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["grid", "weather", "features", "terrain", "rainfall", "audit", "rebuild", "built", "heatobs", "table",
                                       "labels", "review-sample", "review-check", "baseline", "logreg", "lgbm", "graph", "gnn", "stack", "conformal", "explain", "dashboard-demo", "predict", "test-runs",
                                       "gazetteer", "place", "evidence", "evidence-leads",
                                       "social-search", "social-import", "social-candidates", "social-accept",
-                                      "threads-token", "sar", "embeddings", "web-search", "web-accept"])
+                                      "threads-token", "sar", "embeddings", "web-search", "web-accept", "advisor-train", "outlook",
+                                      "area-names", "ablation", "holdout", "freeze", "al-sim", "advisor-panel", "advisor-panel-score"])
     ap.add_argument("--platform", choices=["x", "threads"], help="social-search: which API")
     ap.add_argument("--file", type=Path, help="social-import: CSV of posts copied by hand (url, created_at, text)")
     ap.add_argument("query", nargs="?", help="place: the place name as written in the report")
@@ -1901,6 +2521,9 @@ def main(argv: "List[str] | None" = None) -> None:
     ap.add_argument("--start", type=date.fromisoformat)
     ap.add_argument("--end", type=date.fromisoformat)
     ap.add_argument("--include-holdout", action="store_true")
+    ap.add_argument("--url", default=os.environ.get("GROUND_API_URL", "https://ground-run-yaba.denmarkeast.cloudapp.azure.com/api"),
+                    help="advisor-panel: API base URL")
+    ap.add_argument("--rehearsal", action="store_true", help="holdout: run on the development season instead")
     ap.add_argument("--dem", help="DEM product for the terrain step (default: config dem_product)")
     ap.add_argument("--product", help="IMERG product for the rainfall step (default: config feature_product)")
     ap.add_argument("--date", type=date.fromisoformat, help="built: OSM snapshot date (default: config)")
@@ -1974,6 +2597,24 @@ def main(argv: "List[str] | None" = None) -> None:
     if args.step == "audit":
         step_audit(exp, not args.no_checksums)
         return
+    if args.step == "outlook":
+        step_outlook(exp, args.model if args.model != "stack" else None)
+        return
+    if args.step == "area-names":
+        step_area_names(exp, args.offline)
+        return
+    if args.step == "advisor-train":
+        step_advisor_train()
+        return
+    if args.step == "advisor-panel":
+        step_advisor_panel(args.url, args.reviewers or [])
+        return
+    if args.step == "advisor-panel-score":
+        step_advisor_panel_score()
+        return
+    if args.step == "freeze":
+        step_freeze(exp)
+        return
     if args.step == "embeddings":                     # static yearly layers: no dates needed
         step_embeddings(exp, args.years)
         return
@@ -1995,6 +2636,12 @@ def main(argv: "List[str] | None" = None) -> None:
         step_gnn(exp, args.start, args.end, args.hazard)
     elif args.step == "lgbm":
         step_lgbm(exp, args.start, args.end, args.hazard)
+    elif args.step == "holdout":
+        step_holdout(exp, args.start, args.end, rehearsal=args.rehearsal)
+    elif args.step == "al-sim":
+        step_al_sim(exp, args.start, args.end, args.hazard)
+    elif args.step == "ablation":
+        step_ablation(exp, args.start, args.end, args.hazard)
     elif args.step == "logreg":
         step_logreg(exp, args.start, args.end, args.hazard)
     elif args.step == "baseline":
@@ -2019,7 +2666,7 @@ def main(argv: "List[str] | None" = None) -> None:
     elif args.step == "table":
         step_table(exp, args.start, args.end)
     elif args.step == "heatobs":
-        step_heatobs(exp, args.start, args.end)
+        step_heatobs(exp, args.start, args.end, include_holdout=args.include_holdout)
     elif args.step == "sar":
         step_sar(exp, args.start, args.end, args.include_holdout)
     elif args.step == "rainfall":

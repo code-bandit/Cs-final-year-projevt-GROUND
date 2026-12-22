@@ -35,7 +35,16 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 | D-028 | Heat labels: training 90th percentile, own train/development split, pooled calibration | proposed (team chose the percentile 2026-12-20) |
 | D-029 | Weak flood labels (Snorkel-style label model) and active learning | proposed (team chose weak labels 2026-12-20) |
 | D-030 | Resident app and resident flood reports | proposed |
-| D-031 | Multilingual advisor (retrieval + Claude) | proposed; knowledge base awaiting review |
+| D-031 | Multilingual advisor (retrieval + Claude) | superseded in part by D-032 (Claude is now optional) |
+| D-032 | Advisor: trained intent model over reviewed answers; optional local open model | proposed (team chose 2026-12-22); answers awaiting review |
+| D-033 | Two-week outlook and phone alarms, location kept on the phone | proposed (team asked 2026-12-22) |
+| D-034 | Push alarms through Expo (Android APK), area-level subscriptions | proposed (team asked 2026-12-22); needs Expo + Firebase setup |
+| D-035 | Online server (student credits) and free web push for iPhone | proposed (team chose 2026-12-22) |
+| D-036 | Automatic first review of warning texts (one fluent reviewer instead of two) | proposed (team chose 2026-12-22) |
+| D-037 | Area names for cells from OpenStreetMap neighbourhood points | proposed (team chose 2026-12-22) |
+| D-038 | Feature-group ablation; AlphaEarth embeddings tested, left out of the model | proposed (2026-12-22) |
+| D-039 | Evaluation protocol frozen; single hold-out run | proposed (team unlocked the hold-out 2026-12-22) |
+| D-040 | Active-learning simulation and expert panel for the advisor | proposed (2026-12-22); panel ratings pending |
 
 ---
 
@@ -294,4 +303,88 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 - **Decision:** `POST /public/advisor` answers from `configs/advisor/*.md` (one passage per `## ` section, BM25 retrieval, top 4) and the active warnings only. With an Anthropic API key (`ANTHROPIC_API_KEY` or `Anthropic:ApiKey`) Claude (`claude-opus-5-5`, low effort, server-side refusal fallback) writes a short answer in English, Pidgin or Yoruba under a system prompt that forbids inventing warnings, numbers or doses and puts "call 112 or 767" first for emergencies; non-English answers are labelled machine-translated and unreviewed. Without a key, or if the call fails or is refused, it returns the retrieved passages in English. Sources are listed with every answer; 30 questions per client per hour.
 - **Before residents use it:** two reviewers check the knowledge base against LASEMA, NEMA and Lagos State Ministry of Health guidance (`configs/advisor/README.md`), the same rule as warning messages.
 - **Cost:** each answered question is one API call; `Advisor:Model` can be set to a cheaper model.
+
+## D-032 Advisor: trained intent model, optional local open model — proposed (2026-12-22)
+- **Why:** the team chose not to depend on a paid API. Training a language model ourselves is out of reach (data and compute), so the advisor's main engine is a model we train that only *chooses* among reviewed answers and never writes text.
+- **Decision:** `ground.pipeline advisor-train` trains a multinomial logistic regression on TF-IDF features (words, word pairs, character 2–4-grams after removing accents and tone marks) of `configs/advisor/questions.csv` (349 questions, 20 intents, English, Pidgin and Yoruba), C by 5-fold stratified CV, and exports `configs/advisor/intent_model.json`. The C# API computes the same features and scores (tests check it reproduces Python's outputs). Every intent maps to a reviewed section (`## Title {#id}`) in English (`configs/advisor/*.md`), Pidgin (`pcm/`) or Yoruba (`yo/`); fixed replies (greeting, out of scope, warning status) are in `_replies.md`. Below probability 0.3 the API falls back to passage search, then to the "can't answer" reply.
+- **Result (`reports/advisor_intents.md`):** 60 separate test questions never used in training: accuracy 0.87 (en 0.90, pcm 0.85, yo 0.85); 88% answered, 0.94 accurate when answered. Both sets were written by the team, so real residents' questions will be harder.
+- **Optional generation:** `Advisor:Mode = local` sends the reviewed passages and active warnings to an open model served by Ollama on our own machine (`Advisor:Local:Url`, default model `qwen2.5:3b`); Yoruba stays on reviewed text by default (`Advisor:Local:Languages = en,pcm`) because small open models write poor Yoruba. `Advisor:Mode = claude` keeps the D-031 path. Any failure returns the reviewed answer. Fixed replies are never generated.
+- **Before residents use it:** two reviewers approve every section in all three languages (`configs/advisor/README.md`). The Pidgin and Yoruba texts are drafts written without a fluent reviewer.
+
+## D-033 Two-week outlook and alarms — proposed (2026-12-22)
+- **Request:** a severity level for each user's area for the next two weeks, able to go up or down, final the night before, with alarms.
+- **Decision:** each evening `ground.pipeline outlook` (or `scripts/nightly_outlook.sh`) takes the live Open-Meteo forecast (the three training models, 16 days), builds each of the next 14 windows' features with the training code, and applies the trained stack, calibration and conformal sets; levels follow the API's rule (No alert / Watch / Yellow / Amber / Red). The API keeps every evening's issue (`core.outlook_*`), serves the latest with the previous level of the same window, and raises a level to any stronger active operator warning.
+- **Privacy:** the app downloads every area's levels (`GET /public/outlook`, ~150 kB) and finds its own area on the phone from the nearest cell centre; the location is never sent. Alarms are local notifications on the phone: the evening before a day at Yellow or above, and when a later day rises to Yellow or above or comes back down. Watch never alarms (flood Watch covers most dry days, see below). Every outlook and alarm says it is automatic and unchecked. This deliberately departs from `warnings.public_notifications_enabled: false`, which still applies to operator warnings.
+- **Not validated beyond lead 1:** the models were trained and evaluated on forecasts 1–2 days ahead. Days 2–14 carry confidence labels (final, medium to day 3, low to day 7, very low after); forecasts that far ahead are smoother, so levels tend to be lower and less reliable. For future windows the antecedent rain is observed IMERG Early up to the last observation and forecast after it, and `src_age_hours` is set to the training median. ICON ends after ~7.5 days; a model is used for a window only when it covers all 24 hours. A skill-by-lead check on Previous Runs leads 1–7 is possible and is the natural next evaluation.
+- **Observed on the first live run (2026-12-22):** flood Watch for most cells on most days, because the flood conformal threshold for "impact" is very low (10% of weak-label positives score below 0.017); heat Yellow for all 55 cells tomorrow. Both are properties of the trained models, also seen by the daily job.
+- **Delivery limits (before D-034):** without server push, alarms depend on the phone refreshing: when the app opens, and in the background when the OS allows (Android at most every 15 min, iOS often less; physical iOS devices only).
+
+## D-034 Push alarms — proposed (2026-12-22)
+- **Request:** alarms that arrive even when the app is closed.
+- **Decision:** the installed app (an Android APK built with EAS; Expo Go cannot receive push on Android) gets an Expo push token and sends it with the chosen area and language to `POST /public/push/subscribe`. The API stores only those three (`review.push_subscriptions`) plus what it has already pushed; no coordinates, name or number. After each outlook import and every 30 minutes (so an operator's newly activated warning goes out quickly), `PushService` applies the same rules as the app's local alarms (D-033) and sends through Expo's push API (FCM on Android); tokens Expo reports as `DeviceNotRegistered` are deleted, and failed sends are retried next run. Turning alarms off deletes the subscription. Where push is unavailable (Expo Go, iPhones without an Apple developer account), the phone keeps raising the alarms locally.
+- **Privacy:** an area (~0.7 km²) linked to an anonymous device token is location data at area level. It is opt-in, explained in the app and the advisor's privacy answer, and deleted on opt-out. Add it to the ethics application.
+- **Setup:** `docs/push_setup.md` (Expo account, Firebase project, FCM key uploaded to Expo, cloud build). The test APK allows plain HTTP so it can reach the laptop on the same Wi-Fi; a public release would use HTTPS only.
+
+## D-035 Hosting and the free iPhone route — proposed (2026-12-22)
+- **Why:** a laptop on one Wi-Fi network cannot serve testers elsewhere, a supervisor's demo or a grant application; and push to an installed iPhone app needs a paid Apple developer account.
+- **Hosting:** one small Ubuntu server paid for by student credits (Azure for Students, chosen by the team; the same scripts work on Oracle Cloud Always Free or DigitalOcean). Caddy serves the dashboard at `/`, the resident web app at `/app/` and the API at `/api/` over HTTPS with free Let's Encrypt certificates; the API keeps its data in SQLite on the server; a systemd timer runs the outlook and pushes alarms at 19:15 UTC. `deploy/server_setup.sh` (once) and `deploy/push.sh` (each release) do the work; dashboard sign-ins are made with `dotnet Ground.Api.dll add-user`. The API takes the client address from Caddy's `X-Forwarded-For` (trusted from loopback only) so per-client limits still work.
+- **iPhone (and any browser):** the resident app is also built for the web and can be added to the home screen. Alarms use standard Web Push: the server's own VAPID key pair (created on first start, kept outside the repo) and RFC 8291 encryption written with .NET's built-in cryptography, checked in tests against an independent decryption. The server only posts to known push services (Apple, Google, Mozilla, Microsoft). On iPhone this needs iOS 16.4+ and GROUND opened from the home screen; the app says so. No Apple, Google or Expo account is needed for this route.
+- **Privacy:** the same as D-034: a web subscription stores the browser's push endpoint and keys, the area and the language; nothing else.
+
+## D-036 Automatic first review of warning texts — proposed (2026-12-22)
+- **Request:** replace manual approval with an algorithm. **Decision:** an algorithm does the first review, a fluent person still does the second. Full replacement was rejected: no model can reliably judge whether Yoruba or Pidgin is natural and correct, comprehension (RQ5) can only be measured with residents, and public warning practice keeps a named person accountable for what is published.
+- **Checks (`MessageCheck`, every text, every language):** `{area}`, `{start}`, `{end}` each once; the hazard named in that language (flood / ìkún omi, heat / ooru); the level named (the colour in brackets for warnings, "(ọsàn)" not the look-alike "ọ̀sán", afternoon; watch / ìṣọ́ra for uncertain texts) and no other colour; watch texts say the forecast is uncertain and firm warnings don't; at least two actions; at most 320 characters and 160 characters per sentence (characters, not words, because Yoruba is written with many short words); in Yoruba at least 25% of vowels keep tone or under-dot marks (catches text stripped by a keyboard or copy-paste); no links or numbers other than 112 and 767; the three languages agree on agencies and emergency numbers.
+- **Rule:** a passing check counts as one of the two approvals, so one fluent reviewer makes a text usable; a failing check shows its problems on the dashboard and two reviewers are needed. A reviewer asking for changes always wins. `Messages:AutoCheckCounts = false` restores two human reviewers. Editing a text still voids every approval.
+- **Result:** all 24 committed texts pass. The first draft of the sentence rule (25 words) flagged the Yoruba red heat warning (38 words, 147 characters); that measured Yoruba's orthography rather than readability, so the rule counts characters.
+- **Not checked:** meaning beyond these markers (a back-translation model was not available offline), tone, register, and whether residents understand the text.
+
+## D-037 Area names — proposed (2026-12-22)
+- **Why:** residents, alarms and warning messages need "Akoka North-East", not "88589c9849fffff".
+- **Decision:** `ground.pipeline area-names` downloads OSM place points (suburb, neighbourhood, quarter, town, ...) around the grid (logged in `data/raw/manifest.jsonl`) and names each cell after the nearest one: the nearest cell gets the plain name, the others a compass direction from it ("Akoka North-East"), cells more than 1.5 km away "South-East of Akoka"; repeats get "(2)". Result: `configs/area_names.csv`, 55 unique names from 15 places, reviewed and committed. The prediction and outlook exports include the names, and the API applies the table at start-up and after each import.
+- **Limits:** OSM has label points, not boundaries, in Lagos, so names are for orientation, not official boundaries. A team member who knows the area should check the table, especially the six edge cells by the lagoon.
+
+## D-038 Feature-group ablation and the embeddings — proposed (2026-12-22)
+- **Why:** RQ3 asks what each kind of input adds. Before this, only weather-only and all features were compared, and the embeddings (D-027) were downloaded but never tested.
+- **Method:** `pipeline ablation --hazard flood|heat`. Monotonic LightGBM is refitted on the training season for each feature set:
+  - `weather`, `all`, and `all_emb` (all features plus `emb_pc1..5`);
+  - leave one group out of `all_emb` (`no_wx`, `no_ante`, `no_phy`, `no_built`).
+
+  Each fit is scored on the development season, with intervals from 1,000 resamples of whole cells and the difference against `all_emb` measured on the same resamples. The deployed models are not changed.
+- **Result (development, `reports/ablation_*.md`):**
+  - **Embeddings add nothing measurable:** flood +0.0007 PR-AUC (interval −0.001 to +0.002), heat +0.0013 (−0.004 to +0.008).
+  - **Forecast weather is the group that matters:** without it, flood PR-AUC falls 0.017 and heat 0.082.
+  - **Built environment helps a little:** flood −0.003 and heat −0.007 without it.
+  - **Antecedent rain and heat terrain have negative value on development:** dropping antecedent rain raises flood PR-AUC by 0.009 and heat by 0.098; dropping terrain raises heat by 0.022. The training cross-validation scores do not show this, so it points to a train-to-development shift in those features rather than noise.
+- **Decision:** the frozen models keep `all` (no embeddings). The thesis reports the embeddings as tested with no gain beyond terrain and OSM; "crowd-sourced drainage indicators" becomes "OSM-derived drainage and road indicators" (the graph's drainage and road edges). The negative antecedent result is reported, not tuned away: the protocol fixed the feature set before the hold-out.
+
+## D-039 Evaluation protocol frozen; single hold-out run — proposed (2026-12-22)
+- **Decision:** `docs/evaluation_protocol.md` v1.0 frozen.
+  - `pipeline freeze` pinned the SHA-256 of the 14 model files to be scored (`reports/holdout_artifacts.json`).
+  - `splits.frozen: true` was set.
+  - Only after that were the hold-out label sources downloaded with `GROUND_HOLDOUT_UNLOCK`: IMERG Late, and ERA5-Land wet-bulb.
+- **Run:** `pipeline holdout` builds the 2026 features and labels and scores the frozen models once, writing `reports/holdout.md` and `reports/holdout.json`.
+  - Flood labels use the label model refitted on training rows only; heat labels use the training danger level.
+  - Nothing is refitted or re-thresholded.
+  - The same code was rehearsed on the development season first (`--rehearsal`).
+- **Limits:**
+  - Flood hold-out labels are proxies from IMERG Late rain (Final is not published for 2026). Development labels from October 2025 already used Late.
+  - There are no reviewed hold-out labels.
+
+## D-040 Active-learning simulation and an expert panel for the advisor — proposed (2026-12-22)
+- **Why:** research gap (iv) claims that active learning makes reviewers' time count and that the advisor gives sound advice. Both were built but untested.
+- **Active learning (`pipeline al-sim --hazard flood|heat`, `evaluation/active_learning.py`):**
+  - Pool-based retrospective simulation on the training season; the labels play the reviewer.
+  - Each repeat starts from 40 windows (5 positive) and adds 20 rounds of 40.
+  - Ten repeats with shared seed sets, so the comparisons are paired. Fixed-C Stage B logistic regression, scored on the development season.
+  - Three strategies: random; uncertainty; GROUND's rule (uncertainty, at most 3 per issue window, round-robin over spatial blocks).
+- **Result (`reports/active_learning_*.md`):**
+  - **Flood:** GROUND's rule beats random in 9 of 10 repeats; mean development PR-AUC over the curve is 0.081 vs 0.070 (paired interval −0.003 to +0.040). It needs 120 labels to match random's score at 840, and puts 3× as many flood windows in front of reviewers (97 vs 34 at 840).
+  - **Heat:** GROUND's rule beats random in 10 of 10 repeats (+0.0095, interval +0.0025 to +0.0245), with 2.4× as many hot windows. Plain uncertainty sampling sits in between for both hazards: the window and block caps matter.
+- **Limits:** flood "reviewers" in the simulation are the weak proxy labels, so this shows efficient recovery of the label model's view, not of real floods. Real reviewers are slower on hard windows.
+- **Expert panel (`pipeline advisor-panel --reviewers E1 E2 E3`, then `advisor-panel-score`):**
+  - Setup: 30 held-out test questions (10 per language, all 20 intents) answered by the live advisor, one blind, shuffled sheet per expert in `reports/advisor_panel/`.
+  - Ratings: accuracy, actionability and fluency on 1–5, plus a safe yes/no.
+  - Scoring: means with question-bootstrap intervals, the share rated ≥ 4, unsafe answers, and quadratic-weighted kappa between experts.
+  - The advisor matched the expected intent on 28 of 30. One mistake: an off-topic Pidgin question got the privacy answer.
+  - **Needs:** 2–3 people with flood or public-health knowledge, at least one fluent Yoruba reader.
 

@@ -132,7 +132,8 @@ def predict_day(day: pd.DataFrame, model, conformal_bundle: Optional[Dict], fres
 
 
 def run_file(issue_time: pd.Timestamp, window_hours: int, version: str, feature_version: str, grid_version: str,
-             preds: pd.DataFrame, fresh: Dict[str, Freshness], cell_ids: List[str], hazard: str = "flood") -> Dict:
+             preds: pd.DataFrame, fresh: Dict[str, Freshness], cell_ids: List[str], hazard: str = "flood",
+             area_names: Optional[Dict[str, str]] = None) -> Dict:
     """The JSON contract read by the C# ImportService."""
     fresh_d = {k: v.as_dict() for k, v in fresh.items()}
 
@@ -146,7 +147,7 @@ def run_file(issue_time: pd.Timestamp, window_hours: int, version: str, feature_
         "window_end": (issue_time + pd.Timedelta(hours=window_hours)).isoformat(),
         "model_version": version, "feature_version": feature_version,
         "freshness": fresh_d,
-        "cells": [{"cell_id": c, "grid_version": grid_version, "area_name": None} for c in cell_ids],
+        "cells": [{"cell_id": c, "grid_version": grid_version, "area_name": (area_names or {}).get(c)} for c in cell_ids],
         "predictions": [{
             "cell_id": r.cell_id, "score": num(r.score), "probability": num(r.probability),
             "conformal_set": r.conformal_set, "empty_set": bool(r.empty_set), "risk_category": r.risk_category,

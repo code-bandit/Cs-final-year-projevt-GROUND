@@ -1,0 +1,350 @@
+intent,lang,question
+before_rain,en,How do I prepare for heavy rain
+before_rain,en,What should I do before the rain starts
+before_rain,en,Rain is forecast tomorrow what can I do to get ready
+before_rain,en,How can I protect my house before a flood
+before_rain,en,Where should I keep my documents when rain is coming
+before_rain,en,Should I clear the gutter before the rain
+before_rain,en,tips to prepare for flooding season
+before_rain,en,how to get ready for a storm
+before_rain,en,what to pack before flooding
+before_rain,en,is there anything I should do before the rainy season
+before_rain,pcm,Wetin I go do before rain fall
+before_rain,pcm,How I go prepare for heavy rain
+before_rain,pcm,Rain wan fall tomorrow wetin I fit do
+before_rain,pcm,How I go protect my house before flood come
+before_rain,pcm,Where I go keep my documents before rain
+before_rain,pcm,I suppose clear gutter before rain
+before_rain,pcm,how to ready for flood season
+before_rain,pcm,wetin I go pack before flood
+before_rain,yo,Kí ni kí n ṣe kí òjò tó rọ̀
+before_rain,yo,Báwo ni mo ṣe lè múra sílẹ̀ fún òjò ńlá
+before_rain,yo,Òjò máa rọ̀ lọ́la kí ni kí n ṣe
+before_rain,yo,Báwo ni mo ṣe lè dáàbò bo ilé mi kí ìkún omi tó dé
+before_rain,yo,Ibo ni kí n kó ìwé mi sí kí òjò tó rọ̀
+before_rain,yo,ṣé kí n gbá gọ́tà kí òjò tó rọ̀
+flood_moving,en,Can I walk through flood water
+flood_moving,en,Is it safe to drive through a flooded road
+flood_moving,en,Can my car pass through the flood
+flood_moving,en,how deep water can knock someone down
+flood_moving,en,should I cross the flooded street
+flood_moving,en,my car is stuck in rising water what do I do
+flood_moving,en,can I swim in the flood
+flood_moving,en,is it okay for children to play in flood water
+flood_moving,en,the road to work is flooded should I go through it
+flood_moving,en,can okada pass through flood water
+flood_moving,pcm,I fit waka pass flood water
+flood_moving,pcm,E safe make I drive pass flood
+flood_moving,pcm,My motor fit pass this flood
+flood_moving,pcm,Water don surround my motor wetin I go do
+flood_moving,pcm,I fit cross the road wey flood dey
+flood_moving,pcm,pikin fit play for flood water
+flood_moving,pcm,make I swim pass the flood
+flood_moving,pcm,okada fit pass inside flood
+flood_moving,pcm,the road don flood I fit still waka go work
+flood_moving,yo,Ṣé mo lè rìn kọjá nínú omi àgbàrá
+flood_moving,yo,Ṣé ó dára kí n wa ọkọ̀ kọjá nínú omi
+flood_moving,yo,Omi ti yí ọkọ̀ mi ká kí ni kí n ṣe
+flood_moving,yo,Ṣé àwọn ọmọdé lè ṣeré nínú omi àgbàrá
+flood_moving,yo,ṣé mo lè kọjá ọ̀nà tí omi ti kún
+flood_moving,yo,ṣé mo lè wẹ̀ nínú omi àgbàrá
+flood_home,en,Water is entering my house what should I do
+flood_home,en,My house is flooding
+flood_home,en,Should I switch off the light when water enters the house
+flood_home,en,flood water inside my room what now
+flood_home,en,the water is rising in my house
+flood_home,en,should I leave my house during the flood
+flood_home,en,where do I move my family when the house floods
+flood_home,en,they told us to evacuate what do I do
+flood_home,en,my ground floor is under water
+flood_home,pcm,Water dey enter my house wetin I go do
+flood_home,pcm,Flood don enter my room
+flood_home,pcm,Make I off light as water dey enter house
+flood_home,pcm,water dey rise for inside my house
+flood_home,pcm,I suppose comot for house when flood dey
+flood_home,pcm,dem say make we comot wetin I go do
+flood_home,pcm,flood don cover downstairs
+flood_home,yo,Omi ń wọ ilé mi kí ni kí n ṣe
+flood_home,yo,Ìkún omi ti wọ yàrá mi
+flood_home,yo,Ṣé kí n pa iná nígbà tí omi bá wọ ilé
+flood_home,yo,ṣé kí n kúrò nínú ilé nígbà ìkún omi
+flood_home,yo,omi ń ga sí i nínú ilé wa
+electricity,en,There is a fallen electric cable near the water
+electricity,en,An electric pole fell during the rain
+electricity,en,Is it dangerous to touch a wire in the flood
+electricity,en,the power line is down on my street
+electricity,en,who do I call about a fallen wire
+electricity,en,electric shock risk in flood
+electricity,en,can I move the fallen cable
+electricity,pcm,Electric wire don fall for water
+electricity,pcm,NEPA pole don fall for our street
+electricity,pcm,I fit touch wire wey fall
+electricity,pcm,who I go call for wire wey fall
+electricity,pcm,light wire dey inside the flood water
+electricity,pcm,current fit shock person for flood
+electricity,yo,Wáyà iná ti já bọ́ sínú omi
+electricity,yo,Òpó iná wó lulẹ̀ ní òpópónà wa
+electricity,yo,Ṣé mo lè fọwọ́ kan wáyà tó já bọ́
+electricity,yo,ta ni kí n pè nípa wáyà iná tó já
+after_flood,en,What should I do after the flood
+after_flood,en,Is it safe to drink the water after flooding
+after_flood,en,The flood has gone down how do I clean up
+after_flood,en,can I eat food that touched flood water
+after_flood,en,my child has diarrhoea after the flood
+after_flood,en,how to disinfect after a flood
+after_flood,en,diseases after flooding
+after_flood,en,when can I go back into my house after the flood
+after_flood,en,I touched flood water and I have a cut
+after_flood,pcm,Wetin I go do after flood
+after_flood,pcm,I fit drink the water after flood
+after_flood,pcm,Flood don go down how I go clean
+after_flood,pcm,I fit chop food wey flood water touch
+after_flood,pcm,my pikin dey run stomach after the flood
+after_flood,pcm,sickness wey dey come after flood
+after_flood,pcm,when I fit go back enter my house
+after_flood,yo,Kí ni kí n ṣe lẹ́yìn ìkún omi
+after_flood,yo,Ṣé mo lè mu omi lẹ́yìn ìkún omi
+after_flood,yo,Ṣé mo lè jẹ oúnjẹ tí omi àgbàrá kàn
+after_flood,yo,ọmọ mi ń ya ìgbẹ́ gbuuru lẹ́yìn ìkún omi
+after_flood,yo,ìgbà wo ni mo lè padà sí ilé mi
+emergency_contacts,en,What is the emergency number in Lagos
+emergency_contacts,en,Who do I call in an emergency
+emergency_contacts,en,Someone is trapped in the flood help
+emergency_contacts,en,Can GROUND send help
+emergency_contacts,en,LASEMA number
+emergency_contacts,en,how do I call for rescue
+emergency_contacts,en,a person was swept away by the water
+emergency_contacts,en,we need help now
+emergency_contacts,en,ambulance number Lagos
+emergency_contacts,pcm,Wetin be emergency number for Lagos
+emergency_contacts,pcm,Who I go call if emergency dey
+emergency_contacts,pcm,Person don trap inside flood help
+emergency_contacts,pcm,abeg we need help now
+emergency_contacts,pcm,water don carry person go
+emergency_contacts,pcm,how I go call rescue
+emergency_contacts,pcm,LASEMA number abeg
+emergency_contacts,yo,Kí ni nọ́mbà pàjáwìrì ní Èkó
+emergency_contacts,yo,Ta ni kí n pè nígbà pàjáwìrì
+emergency_contacts,yo,Ẹnìkan há sínú omi ẹ ràn wá lọ́wọ́
+emergency_contacts,yo,omi ti gbé ènìyàn lọ
+emergency_contacts,yo,a nílò ìrànlọ́wọ́ báyìí
+report_flood,en,How do I report a flood
+report_flood,en,I want to tell you about flooding on my street
+report_flood,en,Where can I report flooding
+report_flood,en,can I send a flood report with the app
+report_flood,en,does reporting a flood call emergency services
+report_flood,en,what should I write in a flood report
+report_flood,en,my street flooded today how do I let you know
+report_flood,pcm,How I go report flood
+report_flood,pcm,I wan tell una say flood dey our street
+report_flood,pcm,where I fit report flood
+report_flood,pcm,I fit send flood report for the app
+report_flood,pcm,our area don flood today how I go tell una
+report_flood,yo,Báwo ni mo ṣe lè fi ìròyìn ìkún omi ránṣẹ́
+report_flood,yo,Mo fẹ́ sọ fún yín nípa ìkún omi ní òpópónà wa
+report_flood,yo,ibo ni mo ti lè sọ nípa ìkún omi
+heat_danger,en,Why is the heat dangerous
+heat_danger,en,What is wet bulb temperature
+heat_danger,en,Why does humid weather feel so bad
+heat_danger,en,is humidity dangerous
+heat_danger,en,why is Lagos heat risky
+heat_danger,en,why can't I sleep on hot nights
+heat_danger,en,how do you measure heat danger
+heat_danger,pcm,Why heat dey dangerous
+heat_danger,pcm,Wetin be wet bulb
+heat_danger,pcm,why the hot weather with humidity dey worry body
+heat_danger,pcm,why night dey hot like this
+heat_danger,pcm,how una dey measure heat
+heat_danger,yo,Kí ló dé tí ooru fi léwu
+heat_danger,yo,Kí ni wet bulb
+heat_danger,yo,kí ló dé tí òru fi gbóná báyìí
+heat_safe,en,How do I stay cool in the heat
+heat_safe,en,What should I do when it is very hot
+heat_safe,en,How much water should I drink in hot weather
+heat_safe,en,can I exercise in the afternoon heat
+heat_safe,en,what clothes should I wear when it is hot
+heat_safe,en,tips for hot weather
+heat_safe,en,it is too hot today what can I do
+heat_safe,en,can I leave my baby in the car for a few minutes
+heat_safe,pcm,How I go cool body for this heat
+heat_safe,pcm,Wetin I go do when sun too hot
+heat_safe,pcm,how much water I suppose drink when e hot
+heat_safe,pcm,I fit do exercise for afternoon sun
+heat_safe,pcm,wetin I go wear when weather hot
+heat_safe,pcm,heat too much today wetin I fit do
+heat_safe,pcm,I fit leave pikin for motor small time
+heat_safe,yo,Báwo ni mo ṣe lè tutù lára nígbà ooru
+heat_safe,yo,Kí ni kí n ṣe nígbà tí oòrùn bá mú gan
+heat_safe,yo,omi mélòó ni kí n mu nígbà ooru
+heat_safe,yo,aṣọ wo ni kí n wọ nígbà ooru
+heat_safe,yo,ooru pọ̀ jù lónìí kí ni kí n ṣe
+heat_at_risk,en,Who is most at risk in the heat
+heat_at_risk,en,Is the heat dangerous for old people
+heat_at_risk,en,I am pregnant is the heat dangerous for me
+heat_at_risk,en,how do I protect my grandmother in hot weather
+heat_at_risk,en,are babies at risk from heat
+heat_at_risk,en,I work outside all day is the heat bad for me
+heat_at_risk,en,my father has heart disease and it is hot
+heat_at_risk,pcm,Who heat fit worry pass
+heat_at_risk,pcm,Heat dey dangerous for old people
+heat_at_risk,pcm,I get belle heat fit worry me
+heat_at_risk,pcm,how I go take care of my mama for this heat
+heat_at_risk,pcm,small pikin fit get problem for heat
+heat_at_risk,pcm,I dey work outside all day the heat fit affect me
+heat_at_risk,yo,Ta ni ooru lè pa lára jù
+heat_at_risk,yo,Ṣé ooru léwu fún àwọn àgbàlagbà
+heat_at_risk,yo,mo lóyún ṣé ooru léwu fún mi
+heat_at_risk,yo,ṣé ooru lè pa ọmọ ọwọ́ lára
+heat_exhaustion,en,I feel dizzy and weak in the heat
+heat_exhaustion,en,What are the signs of heat exhaustion
+heat_exhaustion,en,I am sweating a lot and have a headache
+heat_exhaustion,en,my friend feels faint and nauseous after working in the sun
+heat_exhaustion,en,I have cramps after working in the heat
+heat_exhaustion,en,how do I help someone who is overheating
+heat_exhaustion,en,heat exhaustion first aid
+heat_exhaustion,pcm,My head dey turn and body weak for this heat
+heat_exhaustion,pcm,Wetin be sign of heat exhaustion
+heat_exhaustion,pcm,I dey sweat well well and head dey pain me
+heat_exhaustion,pcm,my guy dey feel like to vomit after he work for sun
+heat_exhaustion,pcm,how I go help person wey heat don catch
+heat_exhaustion,yo,Òòyì ń kọ́ mi ara mi sì rẹ̀ nínú ooru
+heat_exhaustion,yo,Kí ni àmì àárẹ̀ ooru
+heat_exhaustion,yo,mo ń làágùn púpọ̀ orí sì ń fọ́ mi
+heat_exhaustion,yo,báwo ni mo ṣe lè ran ẹni tí ooru mú lọ́wọ́
+heat_stroke,en,Someone is confused and very hot
+heat_stroke,en,What is heat stroke
+heat_stroke,en,A man collapsed in the sun
+heat_stroke,en,my grandfather is not making sense and his skin is hot
+heat_stroke,en,someone fainted from the heat
+heat_stroke,en,should I give water to someone who passed out in the heat
+heat_stroke,en,a person is having a seizure in the heat
+heat_stroke,pcm,Person dey confuse and body hot well well
+heat_stroke,pcm,Wetin be heat stroke
+heat_stroke,pcm,one man don faint for sun
+heat_stroke,pcm,my papa dey talk anyhow and body dey hot
+heat_stroke,pcm,I fit give water to person wey faint for heat
+heat_stroke,yo,Ẹnìkan ń dààmú ara rẹ̀ sì gbóná gan
+heat_stroke,yo,Kí ni ìgbóná-ọpọlọ
+heat_stroke,yo,ọkùnrin kan dákú nínú oòrùn
+heat_stroke,yo,ṣé kí n fún ẹni tó dákú ní omi
+what_ground,en,What is GROUND
+what_ground,en,Who made this app
+what_ground,en,Is this an official government warning
+what_ground,en,which areas does GROUND cover
+what_ground,en,is this app from LASEMA
+what_ground,en,what does this app do
+what_ground,pcm,Wetin be GROUND
+what_ground,pcm,Who make this app
+what_ground,pcm,This one na government warning
+what_ground,pcm,which area GROUND dey cover
+what_ground,pcm,wetin this app dey do
+what_ground,yo,Kí ni GROUND
+what_ground,yo,Ta ló ṣe áàpù yìí
+what_ground,yo,ṣé ìkìlọ̀ ìjọba ni èyí
+what_ground,yo,agbègbè wo ni GROUND ń bò
+warning_meaning,en,What does a Warning mean
+warning_meaning,en,What is the difference between a Warning and a Watch
+warning_meaning,en,what does amber mean
+warning_meaning,en,what is a red warning
+warning_meaning,en,what does yellow level mean
+warning_meaning,en,what does watch mean in the app
+warning_meaning,pcm,Wetin Warning mean
+warning_meaning,pcm,Wetin be the difference between Warning and Watch
+warning_meaning,pcm,wetin amber mean
+warning_meaning,pcm,wetin red warning mean
+warning_meaning,yo,Kí ni Warning túmọ̀ sí
+warning_meaning,yo,Kí ni ìyàtọ̀ láàrin Warning àti Watch
+warning_meaning,yo,kí ni amber túmọ̀ sí
+how_estimates,en,How does GROUND make its predictions
+how_estimates,en,Where does the data come from
+how_estimates,en,How accurate is the flood prediction
+how_estimates,en,how does the model work
+how_estimates,en,do you use satellites
+how_estimates,en,can I trust the forecast
+how_estimates,pcm,How GROUND dey take predict
+how_estimates,pcm,Where una dey get the data
+how_estimates,pcm,the flood prediction correct reach
+how_estimates,pcm,I fit trust the forecast
+how_estimates,yo,Báwo ni GROUND ṣe ń sọ àsọtẹ́lẹ̀
+how_estimates,yo,Ibo ni ẹ ti ń rí dátà
+how_estimates,yo,ṣé àsọtẹ́lẹ̀ ìkún omi péye
+privacy,en,Do you store my location
+privacy,en,What data does the app collect
+privacy,en,Is my phone number saved
+privacy,en,do you track me
+privacy,en,who can see my reports
+privacy,en,is my data safe
+privacy,pcm,Una dey keep my location
+privacy,pcm,Wetin the app dey collect about me
+privacy,pcm,una dey track me
+privacy,pcm,una dey save my number
+privacy,yo,Ṣé ẹ ń tọ́jú ibi tí mo wà
+privacy,yo,Dátà wo ni áàpù yìí ń gbà
+privacy,yo,ṣé ẹ ń tọpinpin mi
+greeting,en,hello
+greeting,en,hi
+greeting,en,good morning
+greeting,en,hey there
+greeting,en,thank you
+greeting,en,thanks
+greeting,en,what can you do
+greeting,en,how can you help me
+greeting,pcm,how far
+greeting,pcm,good morning o
+greeting,pcm,thank you o
+greeting,pcm,wetin you fit do
+greeting,pcm,how you fit help me
+greeting,pcm,I hail
+greeting,yo,ẹ káàárọ̀
+greeting,yo,ẹ n lẹ́ o
+greeting,yo,ẹ ṣé
+greeting,yo,kí lẹ lè ṣe fún mi
+out_of_scope,en,who won the football match
+out_of_scope,en,what is the price of rice
+out_of_scope,en,tell me a joke
+out_of_scope,en,how do I apply for a loan
+out_of_scope,en,what is the capital of France
+out_of_scope,en,help me with my homework
+out_of_scope,en,how do I fix my phone
+out_of_scope,en,recommend a good restaurant in Yaba
+out_of_scope,pcm,who win the match yesterday
+out_of_scope,pcm,how much be rice now
+out_of_scope,pcm,tell me joke
+out_of_scope,pcm,how I go get loan
+out_of_scope,pcm,help me do my assignment
+out_of_scope,yo,ta ló borí nínú bọ́ọ̀lù
+out_of_scope,yo,èló ni ìrẹsì báyìí
+out_of_scope,yo,sọ àwàdà kan fún mi
+warning_status,en,Is there a flood warning in my area
+warning_status,en,Will my area flood tomorrow
+warning_status,en,Is there any warning now
+warning_status,en,is it going to be dangerously hot here tomorrow
+warning_status,en,any heat warning for Bariga
+warning_status,en,is Yaba under a flood warning
+warning_status,en,are there active warnings
+warning_status,en,should I worry about flooding here today
+warning_status,pcm,Flood warning dey for my area
+warning_status,pcm,My area go flood tomorrow
+warning_status,pcm,any warning dey now
+warning_status,pcm,heat warning dey for Bariga
+warning_status,pcm,Yaba get flood warning
+warning_status,pcm,make I worry about flood for here today
+warning_status,yo,Ṣé ìkìlọ̀ ìkún omi wà ní agbègbè mi
+warning_status,yo,Ṣé omi máa kún agbègbè mi lọ́la
+warning_status,yo,ṣé ìkìlọ̀ kankan wà báyìí
+warning_status,yo,ṣé ooru máa léwu níbí lọ́la
+outlook,en,What will the weather be like next week
+outlook,en,What is the two week outlook
+outlook,en,will it flood next week
+outlook,en,how far ahead can you predict
+outlook,en,what is the forecast for the coming days
+outlook,en,why did the level change
+outlook,en,the level went down since yesterday why
+outlook,pcm,Wetin weather go be next week
+outlook,pcm,wetin be the two week outlook
+outlook,pcm,flood go dey next week
+outlook,pcm,why the level change
+outlook,pcm,how far una fit predict
+outlook,yo,Báwo ni ojú ọjọ́ yóò ṣe rí ní ọ̀sẹ̀ tó ń bọ̀
+outlook,yo,ṣé omi máa kún ní ọ̀sẹ̀ tó ń bọ̀
+outlook,yo,kí ló dé tí ìpele fi yí padà
