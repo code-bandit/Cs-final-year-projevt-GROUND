@@ -12,7 +12,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#0f1b2d",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -21,15 +21,34 @@
       "package": "ng.edu.run.ground"
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "bundler": "metro",
+      "name": "GROUND",
+      "shortName": "GROUND",
+      "themeColor": "#0f1b2d",
+      "backgroundColor": "#f3f5f9"
     },
     "plugins": [
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "GROUND uses your location only when you send a flood report. It is stored rounded to about 100 m."
+          "locationWhenInUsePermission": "GROUND uses your location on your phone to find your area for the flood and heat outlook; it is not sent to the server. When you send a flood report, the position is sent rounded to about 100 m."
+        }
+      ],
+      "expo-background-task",
+      "expo-notifications",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
         }
       ]
-    ]
+    ],
+    "experiments": {
+      "baseUrl": "/app"
+    }
   }
 }

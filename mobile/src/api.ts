@@ -1,4 +1,7 @@
-// The app talks only to the API's /public endpoints (D-030): active warnings, reports, the advisor.
+// The app talks only to the API's /public endpoints (D-030): active warnings, reports, the advisor and the
+// two-week outlook (D-033), which comes for every area so the phone never sends its location.
+
+import type { Outlook } from "./outlook";
 
 export type Language = "en" | "pcm" | "yo";
 
@@ -36,9 +39,13 @@ export interface AdvisorAnswer {
   sources: { title: string; file: string }[];
   generated: boolean;
   notice: string;
+  engine?: "intent" | "search" | "none" | "local" | "claude";
+  intent?: string | null;
 }
 
-export const DEFAULT_API = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:5080";
+// The web app is served by the same server as the API (under /app, API under /api), so it defaults to its own site.
+export const DEFAULT_API = process.env.EXPO_PUBLIC_API_URL ||
+  (typeof window !== "undefined" && window.location?.protocol?.startsWith("http") ? `${window.location.origin}/api` : "http://localhost:5080");
 
 async function call<T>(base: string, path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(`${base.replace(/\/$/, "")}${path}`, {
@@ -55,6 +62,15 @@ export const api = {
   warnings: (base: string, lang: Language) => call<WarningsResponse>(base, `/public/warnings?lang=${lang}`),
   report: (base: string, input: ReportInput) =>
     call<{ reportId: string; message: string }>(base, "/public/reports", { method: "POST", body: JSON.stringify(input) }),
+  subscribe: (base: string, token: string, cellId: string, language: Language) =>
+    call<{ status: string }>(base, "/public/push/subscribe", { method: "POST", body: JSON.stringify({ token, cellId, language }) }),
+  vapid: (base: string) => call<{ publicKey: string }>(base, "/public/push/vapid"),
+  subscribeWeb: (base: string, endpoint: string, keys: { p256dh: string; auth: string }, cellId: string, language: Language) =>
+    call<{ status: string }>(base, "/public/push/subscribe-web",
+      { method: "POST", body: JSON.stringify({ endpoint, keys, cellId, language }) }),
+  unsubscribe: (base: string, token: string) =>
+    call<{ removed: boolean }>(base, "/public/push/unsubscribe", { method: "POST", body: JSON.stringify({ token }) }),
+  outlook: (base: string, lang: Language) => call<Outlook>(base, `/public/outlook?lang=${lang}`),
   ask: (base: string, question: string, language: Language) =>
     call<AdvisorAnswer>(base, "/public/advisor", { method: "POST", body: JSON.stringify({ question, language }) }),
 };
