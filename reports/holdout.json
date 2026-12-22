@@ -1,0 +1,564 @@
+{
+  "flood": {
+    "counts": {
+      "positives": 599,
+      "negatives": 10959,
+      "unknowns": 157,
+      "prevalence": 0.051825575359058663
+    },
+    "ranking": [
+      {
+        "model": "rule baseline (fixed thresholds)",
+        "pr_auc": 0.2759857970484037,
+        "pr_auc/prevalence": 5.3252818735984135,
+        "brier": NaN,
+        "ece": NaN,
+        "pr_auc_95ci": "0.214-0.341"
+      },
+      {
+        "model": "logreg_all",
+        "pr_auc": 0.2474027679112605,
+        "pr_auc/prevalence": 4.77375824961327,
+        "brier": 0.19711218177618475,
+        "ece": 0.330168197211533,
+        "pr_auc_95ci": "0.179-0.321"
+      },
+      {
+        "model": "lgbm_weather",
+        "pr_auc": 0.1045076262368173,
+        "pr_auc/prevalence": 2.016526116936785,
+        "brier": 0.07681154327361985,
+        "ece": 0.07571368168084858,
+        "pr_auc_95ci": "0.085-0.129"
+      },
+      {
+        "model": "lgbm_all",
+        "pr_auc": 0.16083434332649735,
+        "pr_auc/prevalence": 3.103377863385069,
+        "brier": 0.0632274843800692,
+        "ece": 0.05765413401080109,
+        "pr_auc_95ci": "0.126-0.204"
+      },
+      {
+        "model": "gnn_all",
+        "pr_auc": 0.11980546389560418,
+        "pr_auc/prevalence": 2.3117054285565826,
+        "brier": 0.2039152095310953,
+        "ece": 0.26589778275102377,
+        "pr_auc_95ci": "0.079-0.166"
+      },
+      {
+        "model": "stack_all",
+        "pr_auc": 0.11943752344871719,
+        "pr_auc/prevalence": 2.304605836427835,
+        "brier": 0.21016024803610855,
+        "ece": 0.3179773370554309,
+        "pr_auc_95ci": "0.089-0.158"
+      },
+      {
+        "model": "stack_all calibrated",
+        "pr_auc": 0.11943752344871719,
+        "pr_auc/prevalence": 2.304605836427835,
+        "brier": 0.04755613623013569,
+        "ece": 0.005108804234426591,
+        "pr_auc_95ci": "0.089-0.158"
+      }
+    ],
+    "differences": [
+      {
+        "comparison": "stack_all \u2212 rule baseline (fixed thresholds)",
+        "mean_diff": -0.15696057662544416,
+        "ci_low": -0.2120548056743631,
+        "ci_high": -0.10966334416031177,
+        "share_above_0": 0.0
+      },
+      {
+        "comparison": "stack_all \u2212 lgbm_all",
+        "mean_diff": -0.04161913540488508,
+        "ci_low": -0.0626761957134703,
+        "ci_high": -0.02095685934391188,
+        "share_above_0": 0.0
+      },
+      {
+        "comparison": "lgbm_all \u2212 lgbm_weather",
+        "mean_diff": 0.057055492899019254,
+        "ci_low": 0.03768869963287316,
+        "ci_high": 0.07952865411334309,
+        "share_above_0": 1.0
+      },
+      {
+        "comparison": "stack_all \u2212 logreg_all",
+        "mean_diff": -0.12692701535283918,
+        "ci_low": -0.17977677571816533,
+        "ci_high": -0.077314645487778,
+        "share_above_0": 0.0
+      }
+    ],
+    "decisions": [
+      {
+        "stratum": "all known windows",
+        "decision rule": "rule baseline (fixed thresholds)",
+        "tp": 213,
+        "fp": 772,
+        "fn": 386,
+        "tn": 10187,
+        "precision": 0.216243654822335,
+        "pod": 0.3555926544240401,
+        "far": 0.783756345177665,
+        "csi": 0.15536105032822758,
+        "f1": 0.2689393939393939
+      },
+      {
+        "stratum": "all known windows",
+        "decision rule": "logreg_all @ dev threshold",
+        "tp": 459,
+        "fp": 4494,
+        "fn": 140,
+        "tn": 6465,
+        "precision": 0.09267110841913992,
+        "pod": 0.7662771285475793,
+        "far": 0.90732889158086,
+        "csi": 0.0901236991949735,
+        "f1": 0.16534582132564843
+      },
+      {
+        "stratum": "all known windows",
+        "decision rule": "lgbm_weather @ dev threshold",
+        "tp": 493,
+        "fp": 5222,
+        "fn": 106,
+        "tn": 5737,
+        "precision": 0.0862642169728784,
+        "pod": 0.8230383973288815,
+        "far": 0.9137357830271217,
+        "csi": 0.08469335165779075,
+        "f1": 0.15616091225847323
+      },
+      {
+        "stratum": "all known windows",
+        "decision rule": "lgbm_all @ dev threshold",
+        "tp": 429,
+        "fp": 2761,
+        "fn": 170,
+        "tn": 8198,
+        "precision": 0.13448275862068965,
+        "pod": 0.7161936560934892,
+        "far": 0.8655172413793103,
+        "csi": 0.12767857142857142,
+        "f1": 0.22644497228820268
+      },
+      {
+        "stratum": "all known windows",
+        "decision rule": "gnn_all @ dev threshold",
+        "tp": 279,
+        "fp": 3068,
+        "fn": 320,
+        "tn": 7891,
+        "precision": 0.08335823125186734,
+        "pod": 0.4657762938230384,
+        "far": 0.9166417687481326,
+        "csi": 0.07608399236433051,
+        "f1": 0.141409021794222
+      },
+      {
+        "stratum": "all known windows",
+        "decision rule": "stack_all @ dev threshold",
+        "tp": 246,
+        "fp": 1661,
+        "fn": 353,
+        "tn": 9298,
+        "precision": 0.12899842684845306,
+        "pod": 0.41068447412353926,
+        "far": 0.8710015731515469,
+        "csi": 0.1088495575221239,
+        "f1": 0.19632881085395051
+      },
+      {
+        "stratum": "all known windows",
+        "decision rule": "stack + conformal: Warning only",
+        "tp": 394,
+        "fp": 3635,
+        "fn": 205,
+        "tn": 7324,
+        "precision": 0.0977910151402333,
+        "pod": 0.657762938230384,
+        "far": 0.9022089848597666,
+        "csi": 0.0930562116202173,
+        "f1": 0.17026793431287812
+      },
+      {
+        "stratum": "all known windows",
+        "decision rule": "stack + conformal: Watch or Warning",
+        "tp": 565,
+        "fp": 9167,
+        "fn": 34,
+        "tn": 1792,
+        "precision": 0.05805589806822852,
+        "pod": 0.9432387312186978,
+        "far": 0.9419441019317715,
+        "csi": 0.057853778414908866,
+        "f1": 0.10937953731487755
+      },
+      {
+        "stratum": "rainy windows (>= 20 mm)",
+        "decision rule": "rule baseline (fixed thresholds)",
+        "tp": 213,
+        "fp": 0,
+        "fn": 386,
+        "tn": 343,
+        "precision": 1.0,
+        "pod": 0.3555926544240401,
+        "far": 0.0,
+        "csi": 0.3555926544240401,
+        "f1": 0.5246305418719212
+      },
+      {
+        "stratum": "rainy windows (>= 20 mm)",
+        "decision rule": "logreg_all @ dev threshold",
+        "tp": 459,
+        "fp": 205,
+        "fn": 140,
+        "tn": 138,
+        "precision": 0.6912650602409639,
+        "pod": 0.7662771285475793,
+        "far": 0.30873493975903615,
+        "csi": 0.5708955223880597,
+        "f1": 0.7268408551068883
+      },
+      {
+        "stratum": "rainy windows (>= 20 mm)",
+        "decision rule": "lgbm_weather @ dev threshold",
+        "tp": 493,
+        "fp": 306,
+        "fn": 106,
+        "tn": 37,
+        "precision": 0.6170212765957447,
+        "pod": 0.8230383973288815,
+        "far": 0.3829787234042553,
+        "csi": 0.5447513812154696,
+        "f1": 0.7052932761087267
+      },
+      {
+        "stratum": "rainy windows (>= 20 mm)",
+        "decision rule": "lgbm_all @ dev threshold",
+        "tp": 429,
+        "fp": 57,
+        "fn": 170,
+        "tn": 286,
+        "precision": 0.8827160493827161,
+        "pod": 0.7161936560934892,
+        "far": 0.11728395061728394,
+        "csi": 0.6539634146341463,
+        "f1": 0.7907834101382488
+      },
+      {
+        "stratum": "rainy windows (>= 20 mm)",
+        "decision rule": "gnn_all @ dev threshold",
+        "tp": 279,
+        "fp": 84,
+        "fn": 320,
+        "tn": 259,
+        "precision": 0.768595041322314,
+        "pod": 0.4657762938230384,
+        "far": 0.23140495867768596,
+        "csi": 0.4084919472913616,
+        "f1": 0.58004158004158
+      },
+      {
+        "stratum": "rainy windows (>= 20 mm)",
+        "decision rule": "stack_all @ dev threshold",
+        "tp": 246,
+        "fp": 23,
+        "fn": 353,
+        "tn": 320,
+        "precision": 0.9144981412639405,
+        "pod": 0.41068447412353926,
+        "far": 0.08550185873605948,
+        "csi": 0.3954983922829582,
+        "f1": 0.5668202764976958
+      },
+      {
+        "stratum": "rainy windows (>= 20 mm)",
+        "decision rule": "stack + conformal: Warning only",
+        "tp": 394,
+        "fp": 99,
+        "fn": 205,
+        "tn": 244,
+        "precision": 0.7991886409736308,
+        "pod": 0.657762938230384,
+        "far": 0.20081135902636918,
+        "csi": 0.5644699140401146,
+        "f1": 0.7216117216117216
+      },
+      {
+        "stratum": "rainy windows (>= 20 mm)",
+        "decision rule": "stack + conformal: Watch or Warning",
+        "tp": 565,
+        "fp": 329,
+        "fn": 34,
+        "tn": 14,
+        "precision": 0.6319910514541387,
+        "pod": 0.9432387312186978,
+        "far": 0.3680089485458613,
+        "csi": 0.6088362068965517,
+        "f1": 0.7568653717347622
+      }
+    ],
+    "coverage": [
+      {
+        "class": "impact",
+        "cases": 599,
+        "covered": 565,
+        "coverage": 0.9432387312186978,
+        "ci_low": 0.9215819559760293,
+        "ci_high": 0.9603745713207676,
+        "target": 0.9,
+        "estimable": "yes"
+      },
+      {
+        "class": "no impact",
+        "cases": 10959,
+        "covered": 7324,
+        "coverage": 0.6683091522949174,
+        "ci_low": 0.6594047830000905,
+        "ci_high": 0.6771240223773123,
+        "target": 0.9,
+        "estimable": "yes"
+      }
+    ],
+    "levels": {
+      "Warning": 4029,
+      "Watch": 5703,
+      "No alert": 1826
+    }
+  },
+  "heat": {
+    "counts": {
+      "positives": 9,
+      "negatives": 11706,
+      "unknowns": 0,
+      "prevalence": 0.0007682458386683739
+    },
+    "ranking": [
+      {
+        "model": "rule baseline (fixed thresholds)",
+        "pr_auc": 0.0020978991211568596,
+        "pr_auc/prevalence": 2.730765356039179,
+        "brier": NaN,
+        "ece": NaN,
+        "pr_auc_95ci": "0.001-0.005"
+      },
+      {
+        "model": "logreg_all",
+        "pr_auc": 0.002110395601968052,
+        "pr_auc/prevalence": 2.7470316085617474,
+        "brier": 0.04541359534904635,
+        "ece": 0.0641989612034182,
+        "pr_auc_95ci": "0.001-0.005"
+      },
+      {
+        "model": "lgbm_weather",
+        "pr_auc": 0.001506294625367321,
+        "pr_auc/prevalence": 1.9606935040197961,
+        "brier": 0.00740457307366696,
+        "ece": 0.009177195148484567,
+        "pr_auc_95ci": "0.001-0.003"
+      },
+      {
+        "model": "lgbm_all",
+        "pr_auc": 0.007870527227381154,
+        "pr_auc/prevalence": 10.24480294097447,
+        "brier": 0.007390847805750466,
+        "ece": 0.009558934320146008,
+        "pr_auc_95ci": "0.003-0.018"
+      },
+      {
+        "model": "gnn_all",
+        "pr_auc": 0.006169528880652133,
+        "pr_auc/prevalence": 8.030670092982193,
+        "brier": 0.00980596967042125,
+        "ece": 0.018400036153244023,
+        "pr_auc_95ci": "0.003-0.016"
+      },
+      {
+        "model": "stack_all",
+        "pr_auc": 0.007323944612615603,
+        "pr_auc/prevalence": 9.533334570754644,
+        "brier": 0.10964511876168843,
+        "ece": 0.2075512989198147,
+        "pr_auc_95ci": "0.003-0.017"
+      },
+      {
+        "model": "stack_all calibrated",
+        "pr_auc": 0.007323944612615603,
+        "pr_auc/prevalence": 9.533334570754644,
+        "brier": 0.011094714834047092,
+        "ece": 0.04105470045310971,
+        "pr_auc_95ci": "0.003-0.017"
+      }
+    ],
+    "differences": [
+      {
+        "comparison": "stack_all \u2212 rule baseline (fixed thresholds)",
+        "mean_diff": 0.006360373838491977,
+        "ci_low": 0.0022082596288121566,
+        "ci_high": 0.012785684920358312,
+        "share_above_0": 1.0
+      },
+      {
+        "comparison": "stack_all \u2212 lgbm_all",
+        "mean_diff": -0.0004709261573349011,
+        "ci_low": -0.002758338791997052,
+        "ci_high": 0.0012812250695025398,
+        "share_above_0": 0.33567134268537074
+      },
+      {
+        "comparison": "lgbm_all \u2212 lgbm_weather",
+        "mean_diff": 0.007461864122998752,
+        "ci_low": 0.0026252253329344982,
+        "ci_high": 0.014819441755635434,
+        "share_above_0": 1.0
+      },
+      {
+        "comparison": "stack_all \u2212 logreg_all",
+        "mean_diff": 0.006307134736522385,
+        "ci_low": 0.0021476305385165284,
+        "ci_high": 0.012880993603128619,
+        "share_above_0": 1.0
+      }
+    ],
+    "decisions": [
+      {
+        "stratum": "all known windows",
+        "decision rule": "rule baseline (fixed thresholds)",
+        "tp": 0,
+        "fp": 626,
+        "fn": 9,
+        "tn": 11080,
+        "precision": 0.0,
+        "pod": 0.0,
+        "far": 1.0,
+        "csi": 0.0,
+        "f1": 0.0
+      },
+      {
+        "stratum": "all known windows",
+        "decision rule": "logreg_all @ dev threshold",
+        "tp": 1,
+        "fp": 921,
+        "fn": 8,
+        "tn": 10785,
+        "precision": 0.0010845986984815619,
+        "pod": 0.1111111111111111,
+        "far": 0.9989154013015185,
+        "csi": 0.001075268817204301,
+        "f1": 0.0021482277121374865
+      },
+      {
+        "stratum": "all known windows",
+        "decision rule": "lgbm_weather @ dev threshold",
+        "tp": 0,
+        "fp": 1159,
+        "fn": 9,
+        "tn": 10547,
+        "precision": 0.0,
+        "pod": 0.0,
+        "far": 1.0,
+        "csi": 0.0,
+        "f1": 0.0
+      },
+      {
+        "stratum": "all known windows",
+        "decision rule": "lgbm_all @ dev threshold",
+        "tp": 0,
+        "fp": 201,
+        "fn": 9,
+        "tn": 11505,
+        "precision": 0.0,
+        "pod": 0.0,
+        "far": 1.0,
+        "csi": 0.0,
+        "f1": 0.0
+      },
+      {
+        "stratum": "all known windows",
+        "decision rule": "gnn_all @ dev threshold",
+        "tp": 1,
+        "fp": 209,
+        "fn": 8,
+        "tn": 11497,
+        "precision": 0.004761904761904762,
+        "pod": 0.1111111111111111,
+        "far": 0.9952380952380953,
+        "csi": 0.0045871559633027525,
+        "f1": 0.0091324200913242
+      },
+      {
+        "stratum": "all known windows",
+        "decision rule": "stack_all @ dev threshold",
+        "tp": 1,
+        "fp": 236,
+        "fn": 8,
+        "tn": 11470,
+        "precision": 0.004219409282700422,
+        "pod": 0.1111111111111111,
+        "far": 0.9957805907172996,
+        "csi": 0.004081632653061225,
+        "f1": 0.008130081300813009
+      },
+      {
+        "stratum": "all known windows",
+        "decision rule": "stack + conformal: Warning only",
+        "tp": 9,
+        "fp": 1323,
+        "fn": 0,
+        "tn": 10383,
+        "precision": 0.006756756756756757,
+        "pod": 1.0,
+        "far": 0.9932432432432432,
+        "csi": 0.006756756756756757,
+        "f1": 0.013422818791946308
+      },
+      {
+        "stratum": "all known windows",
+        "decision rule": "stack + conformal: Watch or Warning",
+        "tp": 9,
+        "fp": 11706,
+        "fn": 0,
+        "tn": 0,
+        "precision": 0.0007682458386683739,
+        "pod": 1.0,
+        "far": 0.9992317541613316,
+        "csi": 0.0007682458386683739,
+        "f1": 0.0015353121801432957
+      }
+    ],
+    "coverage": [
+      {
+        "class": "impact",
+        "cases": 9,
+        "covered": 9,
+        "coverage": 1.0,
+        "ci_low": 0.6637328831200572,
+        "ci_high": 1.0,
+        "target": 0.9,
+        "estimable": "yes"
+      },
+      {
+        "class": "no impact",
+        "cases": 11706,
+        "covered": 10383,
+        "coverage": 0.8869810353664788,
+        "ci_low": 0.8811062689401282,
+        "ci_high": 0.8926625799795238,
+        "target": 0.9,
+        "estimable": "yes"
+      }
+    ],
+    "levels": {
+      "Warning": 1332,
+      "Watch": 10383,
+      "No alert": 0
+    }
+  }
+}

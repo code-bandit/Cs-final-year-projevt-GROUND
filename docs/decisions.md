@@ -369,6 +369,17 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 - **Limits:**
   - Flood hold-out labels are proxies from IMERG Late rain (Final is not published for 2026). Development labels from October 2025 already used Late.
   - There are no reviewed hold-out labels.
+- **Result (run once 2026-12-22, `reports/holdout.md`), judged by the rules fixed in the protocol:**
+  - **Flood ranking, stack vs baseline:** the stack does not beat the rule baseline (PR-AUC 0.119 vs 0.276; difference −0.157, interval −0.212 to −0.110). The proxy labels are built from rain thresholds, which favours a rain-threshold rule. The stack is also below LightGBM alone (−0.042).
+  - **Flood ranking, geography (RQ3):** adding geography helps (LightGBM all vs weather +0.057, interval +0.038 to +0.080).
+  - **Calibration (Platt):** flood ECE goes from 0.318 to 0.005.
+  - **Flood decisions on rainy windows:**
+    - conformal Warning has CSI 0.565 and F1 0.722, against 0.356 and 0.525 for the fixed-threshold baseline and 0.396 and 0.567 for the stack at its fixed threshold;
+    - Watch-or-Warning catches 94% of flood windows.
+  - **Flood conformal coverage:** holds for impact (94.3%, interval 92.2–96.0%) but **fails for no impact** (66.8%). The development season (Aug–Dec) was drier than the April–October hold-out.
+  - **Heat:** only 9 positive windows, all in one block. The stack beats the baseline and logistic regression on PR-AUC (intervals above 0) but not LightGBM.
+  - **Heat conformal coverage:** impact 9/9 (interval 66–100%). No impact is 88.7% (88.1–89.3%), just short of 90%.
+  - **Heat levels are unusable as issued:** every window was Watch or Warning, never No alert.
 
 ## D-040 Active-learning simulation and an expert panel for the advisor — proposed (2026-12-22)
 - **Why:** research gap (iv) claims that active learning makes reviewers' time count and that the advisor gives sound advice. Both were built but untested.
