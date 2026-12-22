@@ -73,9 +73,14 @@ public class ImportService(GroundDb db, WarningService warnings, TimeProvider cl
         var skipped = 0;
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
-            var known = await db.Cells.Select(c => c.CellId).ToListAsync(ct);
-            foreach (var c in run.Cells.Where(c => !known.Contains(c.CellId)))
-                db.Cells.Add(new Cell { CellId = c.CellId, GridVersion = c.GridVersion, AreaName = c.AreaName });
+            var known = await db.Cells.ToDictionaryAsync(c => c.CellId, ct);
+            foreach (var c in run.Cells)
+            {
+                if (!known.TryGetValue(c.CellId, out var cell))
+                    db.Cells.Add(new Cell { CellId = c.CellId, GridVersion = c.GridVersion, AreaName = c.AreaName });
+                else if (!string.IsNullOrWhiteSpace(c.AreaName))
+                    cell.AreaName = c.AreaName;               // names can be added after a cell first appears (D-037)
+            }
             var r = new PredictionRun
             {
                 IssueTime = run.IssueTime, Hazard = hazard, ModelVersion = run.ModelVersion, FeatureVersion = run.FeatureVersion,

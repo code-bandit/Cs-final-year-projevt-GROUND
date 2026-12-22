@@ -1,0 +1,141 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Ground.Api.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace Ground.Api.Domain;
+
+/// <summary>
+/// Two-week outlook (D-033): imports the evening job's file (`python -m ground.pipeline outlook`) and serves
+/// the latest levels to the resident app. Every evening's issue is kept, so a level's changes can be shown
+/// (previous level) and audited. An operator-activated warning overrides the automatic level when stronger.
+/// </summary>
+public class OutlookService(GroundDb db, TimeProvider clock)
+{
+    public static readonly string[] Levels = ["unknown", "none", "watch", "yellow", "amber", "red"];
+    public static int Rank(string level) => Math.Max(0, Array.IndexOf(Levels, level));
+
+    public static readonly Dictionary<string, string> Notice = new()
+    {
+        ["en"] = "Automatic outlook from GROUND's research models, not checked by an operator. Days further ahead are less " +
+                 "certain and can change. Not an official warning service: follow LASEMA, NEMA and NiMet.",
+        ["pcm"] = "Na GROUND research model dey give this outlook by itself; nobody check am yet. The days wey far no too sure " +
+                  "and fit change. E no be official warning: follow LASEMA, NEMA and NiMet.",
+        ["yo"] = "Àwòṣe ìwádìí GROUND ló ṣe àsọtẹ́lẹ̀ yìí fúnra rẹ̀; ẹnikẹ́ni kò tíì yẹ̀ ẹ́ wò. Àwọn ọjọ́ tó jìnnà kò dájú tó, " +
+                 "wọ́n sì lè yí padà. Kì í ṣe ìkìlọ̀ ìjọba: ẹ tẹ̀lé LASEMA, NEMA àti NiMet.",
+    };
+
+    public record FileCell([property: JsonPropertyName("cell_id")] string CellId, [property: JsonPropertyName("lat")] double Lat,
+                           [property: JsonPropertyName("lon")] double Lon, [property: JsonPropertyName("area")] string? Area = null);
+    public record FileDay([property: JsonPropertyName("day")] int Day, [property: JsonPropertyName("date")] string Date,
+                          [property: JsonPropertyName("window_start")] DateTimeOffset WindowStart,
+                          [property: JsonPropertyName("window_end")] DateTimeOffset WindowEnd,
+                          [property: JsonPropertyName("lead_days")] int LeadDays,
+                          [property: JsonPropertyName("confidence")] string Confidence);
+    public record FileLevel([property: JsonPropertyName("cell_id")] string CellId, [property: JsonPropertyName("hazard")] string Hazard,
+                            [property: JsonPropertyName("day")] int Day, [property: JsonPropertyName("level")] string Level,
+                            [property: JsonPropertyName("probability")] double? Probability,
+                            [property: JsonPropertyName("category")] string Category);
+    public record OutlookFile([property: JsonPropertyName("kind")] string Kind,
+                              [property: JsonPropertyName("issued_at")] DateTimeOffset IssuedAt,
+                              [property: JsonPropertyName("model_versions")] Dictionary<string, string> ModelVersions,
+                              [property: JsonPropertyName("feature_version")] string FeatureVersion,
+                              [property: JsonPropertyName("notes")] List<string>? Notes,
+                              [property: JsonPropertyName("cells")] List<FileCell> Cells,
+                              [property: JsonPropertyName("days")] List<FileDay> Days,
+                              [property: JsonPropertyName("levels")] List<FileLevel> Levels);
+
+    public static OutlookFile Read(string path) =>
+        JsonSerializer.Deserialize<OutlookFile>(File.ReadAllText(path)) ?? throw new InvalidDataException("empty outlook file");
+
+    /// <summary>Loads one issue in one transaction; an issue already loaded is skipped (returns false).</summary>
+    public async Task<bool> Import(OutlookFile f)
+    {
+        if (f.Kind != "outlook")
+            throw new InvalidDataException($"not an outlook file (kind '{f.Kind}')");
+        var issued = f.IssuedAt.ToUniversalTime();
+        if (await db.OutlookIssues.AnyAsync(i => i.IssuedAt == issued))
+            return false;
+        var days = f.Days.ToDictionary(d => d.Day);
+        foreach (var l in f.Levels)
+        {
+            if (l.Hazard is not ("flood" or "heat")) throw new InvalidDataException($"unknown hazard '{l.Hazard}'");
+            if (!Levels.Contains(l.Level)) throw new InvalidDataException($"unknown level '{l.Level}'");
+            if (!days.ContainsKey(l.Day)) throw new InvalidDataException($"level for day {l.Day}, which the file does not define");
+        }
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var known = await db.Cells.ToDictionaryAsync(c => c.CellId);
+        foreach (var c in f.Cells)
+        {
+            if (!known.TryGetValue(c.CellId, out var cell))
+                db.Cells.Add(cell = new Cell { CellId = c.CellId, GridVersion = "" });
+            cell.CentroidLat = c.Lat;
+            cell.CentroidLon = c.Lon;
+            if (!string.IsNullOrWhiteSpace(c.Area))
+                cell.AreaName = c.Area;
+        }
+        var issue = new OutlookIssue
+        {
+            IssuedAt = issued, ModelVersions = JsonSerializer.Serialize(f.ModelVersions), FeatureVersion = f.FeatureVersion,
+            Notes = string.Join("\n", f.Notes ?? []), ImportedAt = clock.GetUtcNow(),
+        };
+        db.OutlookIssues.Add(issue);
+        await db.SaveChangesAsync();
+        db.OutlookLevels.AddRange(f.Levels.Select(l =>
+        {
+            var d = days[l.Day];
+            return new OutlookLevel
+            {
+                IssueId = issue.IssueId, CellId = l.CellId, Hazard = l.Hazard, Day = (short)l.Day, Date = d.Date,
+                WindowStart = d.WindowStart.ToUniversalTime(), WindowEnd = d.WindowEnd.ToUniversalTime(),
+                LeadDays = (short)d.LeadDays, Confidence = d.Confidence, Level = l.Level,
+                Probability = l.Probability is null ? null : (float)l.Probability, Category = l.Category,
+            };
+        }));
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return true;
+    }
+
+    public record DayDto(string Date, DateTimeOffset WindowStart, DateTimeOffset WindowEnd, int LeadDays, string Confidence);
+    public record CellDto(string CellId, string? Area, double? Lat, double? Lon);
+    public record LevelDto(string CellId, string Hazard, string Date, string Level, string? Previous, float? Probability,
+                           string Confidence, int LeadDays, bool OperatorWarning);
+    public record OutlookDto(DateTimeOffset? IssuedAt, string Notice, string Language, List<DayDto> Days, List<CellDto> Cells,
+                             List<LevelDto> Levels);
+
+    /// <summary>The latest issue's levels for windows not yet over, each with the level the previous issue gave the
+    /// same window (null if it had none), raised to any active operator warning that overlaps the window.</summary>
+    public async Task<OutlookDto> Latest(string? lang, CancellationToken ct = default)
+    {
+        var language = Notice.ContainsKey(lang ?? "") ? lang! : "en";
+        var now = clock.GetUtcNow();
+        var cells = (await db.Cells.ToListAsync(ct)).OrderBy(c => c.CellId)
+            .Select(c => new CellDto(c.CellId, c.AreaName, c.CentroidLat, c.CentroidLon)).ToList();
+        var issues = (await db.OutlookIssues.ToListAsync(ct)).OrderByDescending(i => i.IssuedAt).Take(2).ToList();
+        if (issues.Count == 0)
+            return new OutlookDto(null, Notice[language], language, [], cells, []);
+
+        var latest = (await db.OutlookLevels.Where(l => l.IssueId == issues[0].IssueId).ToListAsync(ct))
+            .Where(l => l.WindowEnd > now).ToList();
+        var previous = issues.Count > 1
+            ? (await db.OutlookLevels.Where(l => l.IssueId == issues[1].IssueId).ToListAsync(ct))
+                .ToDictionary(l => (l.CellId, l.Hazard, l.WindowStart), l => l.Level)
+            : new();
+        var active = (await db.Warnings.Where(w => w.Status == WarningStatus.Active).ToListAsync(ct))
+            .Where(w => w.ExpiresAt > now).ToList();
+
+        var levels = latest.OrderBy(l => l.Day).ThenBy(l => l.CellId).ThenBy(l => l.Hazard).Select(l =>
+        {
+            var w = active.Where(a => a.CellId == l.CellId && a.Hazard == l.Hazard && a.ExpiresAt > l.WindowStart
+                                      && (a.IssuedAt ?? now) < l.WindowEnd)
+                .OrderByDescending(a => Rank(a.Severity)).FirstOrDefault();
+            var level = w is not null && Rank(w.Severity) > Rank(l.Level) ? w.Severity : l.Level;
+            return new LevelDto(l.CellId, l.Hazard, l.Date, level, previous.GetValueOrDefault((l.CellId, l.Hazard, l.WindowStart)),
+                                l.Probability, l.Confidence, l.LeadDays, w is not null);
+        }).ToList();
+        var days = latest.GroupBy(l => l.Day).OrderBy(g => g.Key)
+            .Select(g => g.First()).Select(l => new DayDto(l.Date, l.WindowStart, l.WindowEnd, l.LeadDays, l.Confidence)).ToList();
+        return new OutlookDto(issues[0].IssuedAt, Notice[language], language, days, cells, levels);
+    }
+}

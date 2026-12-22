@@ -122,6 +122,71 @@ public sealed class MessageTests : IDisposable
     }
 
     [Fact]
+    public void Every_committed_template_passes_the_automatic_check()
+    {
+        var c = TemplateCatalog.Load(RepoCsv());
+        var failed = c.All.Select(t => (t, r: MessageCheck.Run(t, c.All.Where(x => x.TemplateId == t.TemplateId))))
+            .Where(x => !x.r.Passed)
+            .Select(x => $"{x.t.TemplateId}/{x.t.Language}: " + string.Join("; ", x.r.Items.Where(i => !i.Ok).Select(i => $"{i.Name}: {i.Detail}")))
+            .ToList();
+        Assert.True(failed.Count == 0, string.Join("\n", failed));
+    }
+
+    static Template T(string text, string lang = "en", string level = "warning", string sev = "red") =>
+        new("flood-" + level + "-" + sev, "flood", level, sev, level == "watch", lang, text);
+
+    [Theory]
+    [InlineData("Flood warning (red) for {area} from {start}: serious flooding. Move people to safety and do not cross water.", "Placeholders")]
+    [InlineData("Flood warning (amber) for {area} from {start} to {end}: move people to safety and do not cross water.", "Names the level")]
+    [InlineData("Flood warning (red) for {area} from {start} to {end}: the forecast is uncertain. Move people and avoid water.", "Certainty matches the level")]
+    [InlineData("Flood warning (red) for {area} from {start} to {end}: serious flooding is very likely.", "Tells people what to do")]
+    [InlineData("Flood warning (red) for {area} from {start} to {end}: call 08031234567 or see www.x.ng. Move and avoid water.", "No links or stray numbers")]
+    public void The_check_catches_common_mistakes(string text, string failing)
+    {
+        var r = MessageCheck.Run(T(text), []);
+        Assert.Contains(r.Items, i => i.Name == failing && !i.Ok);
+    }
+
+    [Fact]
+    public void The_check_catches_stripped_yoruba_tone_marks_and_language_mismatch()
+    {
+        var good = "Ìkìlọ̀ ìkún omi (pupa) fún {area} láti {start} sí {end}: ẹ kó ènìyàn lọ sí ibi ààbò, ẹ má ṣe sọdá omi, kí ẹ sì tẹ̀lé LASEMA.";
+        var stripped = MessageCheck.Strip(good).Replace("lasema", "LASEMA");
+        Assert.True(MessageCheck.Run(T(good, "yo"), []).Items.Single(i => i.Name == "Yoruba tone marks").Ok);
+        Assert.False(MessageCheck.Run(T(stripped, "yo"), []).Items.Single(i => i.Name == "Yoruba tone marks").Ok);
+        var en = T("Flood warning (red) for {area} from {start} to {end}: move people to safety and do not cross water.");
+        var r = MessageCheck.Run(T(good, "yo"), [en]);
+        Assert.Contains(r.Items, i => i.Name == "Matches the other languages" && !i.Ok && i.Detail.Contains("LASEMA"));
+    }
+
+    [Fact]
+    public async Task A_passing_check_plus_one_reviewer_approves_and_a_human_can_still_block()
+    {
+        var text = "Flood warning (red) for {area} from {start} to {end}: serious flooding is likely. Move people to safety and do not cross floodwater.";
+        var cat = new TemplateCatalog(TemplateCatalog.Languages.SelectMany(l => new[]
+        {
+            new Template("flood-warning-red", "flood", "warning", "red", false, l, l == "en" ? text : $"[{l}] {{area}}"),
+            new Template("flood-watch-any", "flood", "watch", "any", true, l, "{area}"),
+        }).ToList());
+        var svc = Service(cat);
+        async Task<TemplateStatus> En() => (await svc.Statuses()).Single(s => s.Template.TemplateId == "flood-warning-red" && s.Template.Language == "en");
+        Assert.True((await En()).Check.Passed);
+        Assert.Equal("awaiting review", (await En()).Status);
+        await svc.Review("flood-warning-red", "en", "ade", "approve", "");
+        Assert.Equal("approved", (await En()).Status);                 // check + one fluent reviewer
+        await svc.Review("flood-warning-red", "en", "bola", "changes", "say 'tonight'");
+        Assert.Equal("changes requested", (await En()).Status);
+        // with the check switched off, two humans are needed again
+        var strict = new MessageService(_db, cat, _clock, autoCheckCounts: false);
+        await svc.Review("flood-warning-red", "en", "bola", "approve", "");
+        Assert.Equal("approved", (await En()).Status);
+        _db.TemplateApprovals.RemoveRange(_db.TemplateApprovals.Where(a => a.Reviewer == "bola"));
+        await _db.SaveChangesAsync();
+        Assert.Equal("awaiting review", (await strict.Statuses()).Single(s => s.Template.TemplateId == "flood-warning-red" && s.Template.Language == "en").Status);
+        await Assert.ThrowsAsync<LifecycleException>(() => svc.Review("flood-warning-red", "en", MessageCheck.Reviewer, "approve", ""));
+    }
+
+    [Fact]
     public async Task Comprehension_counts_are_checked()
     {
         var svc = Service(Catalog());

@@ -9,7 +9,8 @@ CREATE TABLE core.cells (
   cell_id TEXT PRIMARY KEY,                   -- H3 index as text
   grid_version TEXT NOT NULL,
   geom geometry(Polygon,4326) NOT NULL,
-  area_name TEXT
+  area_name TEXT,
+  centroid_lat DOUBLE PRECISION, centroid_lon DOUBLE PRECISION   -- D-033: the app finds its cell on the phone
 );
 
 CREATE TABLE core.source_records (
@@ -158,3 +159,39 @@ CREATE TABLE review.citizen_reports (
   reviewed_by TEXT, reviewed_at TIMESTAMPTZ, review_note TEXT
 );
 CREATE INDEX ON review.citizen_reports (status, received_at);
+
+-- Two-week outlook (D-033): automatic levels for the resident app, recomputed every evening.
+CREATE TABLE core.outlook_issues (
+  issue_id BIGSERIAL PRIMARY KEY,
+  issued_at TIMESTAMPTZ NOT NULL UNIQUE,
+  model_versions TEXT NOT NULL, feature_version TEXT NOT NULL,
+  notes TEXT NOT NULL DEFAULT '',
+  imported_at TIMESTAMPTZ NOT NULL
+);
+CREATE TABLE core.outlook_levels (
+  outlook_level_id BIGSERIAL PRIMARY KEY,
+  issue_id BIGINT NOT NULL REFERENCES core.outlook_issues,
+  cell_id TEXT NOT NULL REFERENCES core.cells,
+  hazard TEXT NOT NULL CHECK (hazard IN ('flood','heat')),
+  day SMALLINT NOT NULL CHECK (day BETWEEN 1 AND 16),
+  date TEXT NOT NULL,
+  window_start TIMESTAMPTZ NOT NULL, window_end TIMESTAMPTZ NOT NULL,
+  lead_days SMALLINT NOT NULL,
+  confidence TEXT NOT NULL CHECK (confidence IN ('final','medium','low','very_low')),
+  level TEXT NOT NULL CHECK (level IN ('unknown','none','watch','yellow','amber','red')),
+  probability REAL,
+  category TEXT NOT NULL,
+  UNIQUE (issue_id, cell_id, hazard, day)
+);
+
+-- Outlook alarms by push (D-034): an anonymous Expo push token, the area and the language only.
+CREATE TABLE review.push_subscriptions (
+  token TEXT PRIMARY KEY,                     -- Expo push token, or a web push endpoint (D-035)
+  kind TEXT NOT NULL DEFAULT 'expo' CHECK (kind IN ('expo','web')),
+  p256dh TEXT, auth TEXT,
+  cell_id TEXT NOT NULL REFERENCES core.cells,
+  language TEXT NOT NULL CHECK (language IN ('en','pcm','yo')),
+  told TEXT NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL, last_sent_at TIMESTAMPTZ
+);
+CREATE INDEX ON review.push_subscriptions (cell_id);

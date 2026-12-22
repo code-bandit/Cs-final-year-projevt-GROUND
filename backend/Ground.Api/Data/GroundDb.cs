@@ -15,6 +15,9 @@ public class GroundDb(DbContextOptions<GroundDb> options) : DbContext(options)
     public DbSet<TemplateApproval> TemplateApprovals => Set<TemplateApproval>();
     public DbSet<ComprehensionTest> ComprehensionTests => Set<ComprehensionTest>();
     public DbSet<CitizenReport> Reports => Set<CitizenReport>();
+    public DbSet<OutlookIssue> OutlookIssues => Set<OutlookIssue>();
+    public DbSet<OutlookLevel> OutlookLevels => Set<OutlookLevel>();
+    public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
 
     bool IsPostgres => Database.ProviderName?.Contains("Npgsql") == true;
 
@@ -34,6 +37,9 @@ public class GroundDb(DbContextOptions<GroundDb> options) : DbContext(options)
         Table<TemplateApproval>("review", "template_approvals");
         Table<ComprehensionTest>("review", "comprehension_tests");
         Table<CitizenReport>("review", "citizen_reports");
+        Table<OutlookIssue>("core", "outlook_issues");
+        Table<OutlookLevel>("core", "outlook_levels");
+        Table<PushSubscription>("review", "push_subscriptions");
 
         b.Entity<Cell>().HasKey(x => x.CellId);
         b.Entity<PredictionRun>().HasKey(x => x.RunId);
@@ -50,6 +56,12 @@ public class GroundDb(DbContextOptions<GroundDb> options) : DbContext(options)
         b.Entity<ComprehensionTest>().HasKey(x => x.TestId);
         b.Entity<CitizenReport>().HasKey(x => x.ReportId);
         b.Entity<CitizenReport>().HasIndex(x => new { x.Status, x.ReceivedAt });
+        b.Entity<OutlookIssue>().HasKey(x => x.IssueId);
+        b.Entity<OutlookIssue>().HasIndex(x => x.IssuedAt).IsUnique();
+        b.Entity<OutlookLevel>().HasKey(x => x.OutlookLevelId);
+        b.Entity<OutlookLevel>().HasIndex(x => new { x.IssueId, x.CellId, x.Hazard, x.Day }).IsUnique();
+        b.Entity<PushSubscription>().HasKey(x => x.Token);
+        b.Entity<PushSubscription>().HasIndex(x => x.CellId);
 
         // One draft and one active warning per cell and hazard (init.sql partial unique indexes):
         // the service enforces the rule, the database backs it up.

@@ -28,13 +28,36 @@ builder.Services.AddScoped<ImportService>();
 var templateFile = Path.Combine(builder.Environment.ContentRootPath,
     builder.Configuration["Templates:File"] ?? "../../configs/message_templates.csv");
 builder.Services.AddSingleton(TemplateCatalog.Load(templateFile));
-builder.Services.AddScoped<MessageService>();
+// The automatic message check (D-036) counts as one of the two approvals unless Messages:AutoCheckCounts is false.
+builder.Services.AddScoped(sp => new MessageService(sp.GetRequiredService<GroundDb>(), sp.GetRequiredService<TemplateCatalog>(),
+    sp.GetRequiredService<TimeProvider>(), builder.Configuration.GetValue("Messages:AutoCheckCounts", true)));
+// Area names (D-037): "Akoka North" instead of a cell id, from configs/area_names.csv.
+var areaNames = AreaNames.Load(Path.Combine(builder.Environment.ContentRootPath,
+    builder.Configuration["Areas:File"] ?? "../../configs/area_names.csv"));
+builder.Services.AddSingleton(areaNames);
 builder.Services.AddSingleton(sp => new ReportLimiter(sp.GetRequiredService<TimeProvider>(),
     builder.Configuration.GetValue("Reports:PerClientPerHour", 10)));
-// Advisor (D-031): answers from configs/advisor/*.md and active warnings; Claude when a key is set.
-builder.Services.AddSingleton(AdvisorKnowledge.Load(Path.Combine(builder.Environment.ContentRootPath,
-    builder.Configuration["Advisor:KnowledgeDir"] ?? "../../configs/advisor")));
+// Advisor (D-031, D-032): reviewed answers chosen by the trained intent model; optional local open model
+// (Advisor:Mode = local, served by Ollama) or Claude (Advisor:Mode = claude) to write answers from them.
+var advisorDir = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Advisor:KnowledgeDir"] ?? "../../configs/advisor");
+builder.Services.AddSingleton(AdvisorKnowledge.Load(advisorDir));
+builder.Services.AddSingleton(AdvisorAnswers.Load(advisorDir));
+builder.Services.AddHttpClient("advisor-local", c =>
+    c.Timeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Advisor:Local:TimeoutSeconds", 90)));
 builder.Services.AddScoped<AdvisorService>();
+builder.Services.AddScoped<OutlookService>();
+// Outlook alarms by push through Expo (D-034); on unless Push:Enabled is false.
+builder.Services.AddHttpClient("expo-push", c => c.Timeout = TimeSpan.FromSeconds(30));
+// Web push (D-035): the server's own VAPID key pair, made on first start and kept outside the repo.
+builder.Services.AddSingleton(WebPushKeys.LoadOrCreate(Path.Combine(builder.Environment.ContentRootPath,
+    builder.Configuration["Push:VapidFile"] ?? "vapid-keys.json")));
+builder.Services.AddScoped<PushService>(sp => new PushService(sp.GetRequiredService<GroundDb>(), sp.GetRequiredService<OutlookService>(),
+    sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<TimeProvider>(),
+    sp.GetRequiredService<ILogger<PushService>>(), sp.GetRequiredService<WebPushKeys>()));
+builder.Services.AddSingleton(sp => new PushLimiter(sp.GetRequiredService<TimeProvider>(),
+    builder.Configuration.GetValue("Push:PerClientPerHour", 20)));
+if (builder.Configuration.GetValue("Push:Enabled", true) && builder.Configuration.GetValue("Warnings:RunExpiryJob", true))
+    builder.Services.AddHostedService<PushJob>();
 builder.Services.AddSingleton(sp => new AdvisorLimiter(sp.GetRequiredService<TimeProvider>(),
     builder.Configuration.GetValue("Advisor:PerClientPerHour", 30)));
 // The resident app (Expo) calls /public/* only; browsers need CORS for the Expo web build.
@@ -66,7 +89,47 @@ if (args.Length == 2 && args[0] == "import")
         db0.Database.EnsureCreated();
     var (n, skipped, drafts) = await scope.ServiceProvider.GetRequiredService<ImportService>()
         .Import(ImportService.Read(args[1]));
+    await areaNames.Apply(db0);
     Console.WriteLine($"imported {n} predictions ({skipped} already present), {drafts} draft warnings");
+    return;
+}
+
+// `dotnet Ground.Api.dll add-user <name> <operator|reviewer>`: create or reset a dashboard sign-in on a server
+// (development seeds its own). The password is read from GROUND_NEW_PASSWORD or typed, never from the command line.
+if (args.Length == 3 && args[0] == "add-user")
+{
+    if (args[2] is not (Roles.Operator or Roles.Reviewer)) { Console.Error.WriteLine("role must be operator or reviewer"); return; }
+    var pw = Environment.GetEnvironmentVariable("GROUND_NEW_PASSWORD");
+    if (string.IsNullOrEmpty(pw)) { Console.Write($"password for {args[1]}: "); pw = Console.ReadLine(); }
+    if (string.IsNullOrWhiteSpace(pw) || pw.Length < 10) { Console.Error.WriteLine("use a password of at least 10 characters"); return; }
+    using var scope = app.Services.CreateScope();
+    var db0 = scope.ServiceProvider.GetRequiredService<GroundDb>();
+    if (provider != "postgres")
+        db0.Database.EnsureCreated();
+    var user = await db0.Users.FindAsync(args[1]);
+    if (user is null) db0.Users.Add(user = new AppUser { Username = args[1] });
+    user.Role = args[2];
+    user.PasswordHash = new Microsoft.AspNetCore.Identity.PasswordHasher<AppUser>().HashPassword(user, pw);
+    await db0.SaveChangesAsync();
+    Console.WriteLine($"user {args[1]} ({args[2]}) saved");
+    return;
+}
+
+// `dotnet run -- import-outlook <outlook.json>`: load one evening's two-week outlook (D-033), then exit.
+if (args.Length == 2 && args[0] == "import-outlook")
+{
+    using var scope = app.Services.CreateScope();
+    if (provider != "postgres")
+        scope.ServiceProvider.GetRequiredService<GroundDb>().Database.EnsureCreated();
+    var loaded = await scope.ServiceProvider.GetRequiredService<OutlookService>().Import(OutlookService.Read(args[1]));
+    await areaNames.Apply(scope.ServiceProvider.GetRequiredService<GroundDb>());
+    Console.WriteLine(loaded ? $"imported outlook {args[1]}" : "this outlook issue was already imported");
+    if (builder.Configuration.GetValue("Push:Enabled", true))
+    {
+        var r = await scope.ServiceProvider.GetRequiredService<PushService>().SendDue();
+        Console.WriteLine($"push: {r.Sent} alarms sent to {r.Subscriptions} subscriptions, {r.Removed} removed" +
+                          (r.Errors.Count > 0 ? $"; errors: {string.Join(" | ", r.Errors.Take(3))}" : ""));
+    }
     return;
 }
 
@@ -78,7 +141,19 @@ if (provider != "postgres")
     if (app.Environment.IsDevelopment())
         await DemoSeed.Run(db, builder.Configuration, scope.ServiceProvider.GetRequiredService<WarningService>());
 }
+using (var scope = app.Services.CreateScope())
+{
+    var named = await areaNames.Apply(scope.ServiceProvider.GetRequiredService<GroundDb>());
+    if (named > 0) app.Logger.LogInformation("area names: {N} cells named from the area table", named);
+}
 
+// Behind Caddy on the server (deploy/): take the client address from X-Forwarded-For so per-client limits work.
+// Only the loopback proxy is trusted (the default KnownProxies), so clients cannot spoof it.
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor |
+                       Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto,
+});
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();

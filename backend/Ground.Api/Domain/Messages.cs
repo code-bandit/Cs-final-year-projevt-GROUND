@@ -106,16 +106,17 @@ public static class Csv
 }
 
 public record TemplateStatus(Template Template, string Status, List<TemplateApproval> Approvals,
-                             List<ComprehensionTest> Tests);
+                             List<ComprehensionTest> Tests, CheckResult Check);
 
 public record RenderedMessage(string Language, string TemplateId, string Status, string? Text);
 
 /// <summary>
-/// Approval and rendering. A template text is usable only when two different reviewers approved that
-/// exact text and nobody asked for changes to it since. Nothing here sends a message anywhere: Phase 1
-/// shows messages to operators on the dashboard only.
+/// Approval and rendering. A template text is usable only when it has two approvals of that exact text and
+/// nobody asked for changes to it since. The automatic check (D-036) counts as one approval when it passes
+/// (and `autoCheckCounts` is on), so one fluent reviewer completes it; otherwise two different reviewers are
+/// needed. Nothing here sends a message anywhere: Phase 1 shows messages to operators on the dashboard only.
 /// </summary>
-public class MessageService(GroundDb db, TemplateCatalog catalog, TimeProvider clock)
+public class MessageService(GroundDb db, TemplateCatalog catalog, TimeProvider clock, bool autoCheckCounts = true)
 {
     public const int RequiredApprovals = 2;
     static readonly Dictionary<string, string> AreaFallback = new()
@@ -139,17 +140,19 @@ public class MessageService(GroundDb db, TemplateCatalog catalog, TimeProvider c
             var a = approvals.Where(x => x.TemplateId == t.TemplateId && x.Language == t.Language && x.TextHash == t.TextHash)
                 .OrderBy(x => x.At).ToList();
             var ct = tests.Where(x => x.TemplateId == t.TemplateId && x.Language == t.Language && x.TextHash == t.TextHash).ToList();
-            return new TemplateStatus(t, StatusOf(a), a, ct);
+            var check = MessageCheck.Run(t, catalog.All.Where(x => x.TemplateId == t.TemplateId));
+            return new TemplateStatus(t, StatusOf(a, autoCheckCounts && check.Passed), a, ct, check);
         }).ToList();
     }
 
-    static string StatusOf(List<TemplateApproval> a)
+    static string StatusOf(List<TemplateApproval> a, bool checkPassed)
     {
-        // The latest decision per reviewer counts.
+        // The latest decision per reviewer counts; a human asking for changes always wins over the check.
         var latest = a.GroupBy(x => x.Reviewer).Select(g => g.OrderBy(x => x.At).Last()).ToList();
         if (latest.Any(x => x.Decision == "changes"))
             return "changes requested";
-        return latest.Count(x => x.Decision == "approve") >= RequiredApprovals ? "approved" : "awaiting review";
+        var approvals = latest.Count(x => x.Decision == "approve") + (checkPassed ? 1 : 0);
+        return approvals >= RequiredApprovals ? "approved" : "awaiting review";
     }
 
     public async Task<TemplateApproval> Review(string templateId, string language, string reviewer, string decision, string comment)
@@ -157,6 +160,8 @@ public class MessageService(GroundDb db, TemplateCatalog catalog, TimeProvider c
         var t = catalog.Find(templateId, language) ?? throw new LifecycleException(404, "no such template");
         if (decision is not ("approve" or "changes"))
             throw new LifecycleException(400, "decision must be 'approve' or 'changes'");
+        if (reviewer == MessageCheck.Reviewer)
+            throw new LifecycleException(400, "that reviewer name is reserved for the automatic check");
         if (decision == "changes" && string.IsNullOrWhiteSpace(comment))
             throw new LifecycleException(400, "say what needs changing");
         var old = await db.TemplateApprovals.SingleOrDefaultAsync(x => x.TemplateId == templateId && x.Language == language &&

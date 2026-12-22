@@ -8,6 +8,8 @@ public class Cell
     public string CellId { get; set; } = "";
     public string GridVersion { get; set; } = "";
     public string? AreaName { get; set; }
+    public double? CentroidLat { get; set; }               // for the app to find its own cell on the phone (D-033)
+    public double? CentroidLon { get; set; }
 }
 
 public class PredictionRun
@@ -155,4 +157,47 @@ public class CitizenReport
     public string? ReviewedBy { get; set; }
     public DateTimeOffset? ReviewedAt { get; set; }
     public string? ReviewNote { get; set; }
+}
+
+/// <summary>One evening's two-week outlook (D-033): automatic, never reviewed by an operator.</summary>
+public class OutlookIssue
+{
+    public long IssueId { get; set; }
+    public DateTimeOffset IssuedAt { get; set; }
+    public string ModelVersions { get; set; } = "";         // JSON {hazard: version}
+    public string FeatureVersion { get; set; } = "";
+    public string Notes { get; set; } = "";
+    public DateTimeOffset ImportedAt { get; set; }
+}
+
+public class OutlookLevel
+{
+    public long OutlookLevelId { get; set; }
+    public long IssueId { get; set; }
+    public string CellId { get; set; } = "";
+    public string Hazard { get; set; } = "flood";
+    public short Day { get; set; }                           // 1 = the next window
+    public string Date { get; set; } = "";                   // Lagos date of the window start, yyyy-MM-dd
+    public DateTimeOffset WindowStart { get; set; }
+    public DateTimeOffset WindowEnd { get; set; }
+    public short LeadDays { get; set; }
+    public string Confidence { get; set; } = "";             // final | medium | low | very_low
+    public string Level { get; set; } = "unknown";           // unknown | none | watch | yellow | amber | red
+    public float? Probability { get; set; }
+    public string Category { get; set; } = "";
+}
+
+/// <summary>An outlook alarm subscription (D-034): anonymous Expo push token, area and language only.</summary>
+public class PushSubscription
+{
+    public string Token { get; set; } = "";                  // Expo push token, or the browser's push endpoint URL
+    public string Kind { get; set; } = "expo";               // expo | web (D-035)
+    public string? P256dh { get; set; }                      // web only: the browser's encryption key and secret
+    public string? Auth { get; set; }
+    public string CellId { get; set; } = "";
+    public string Language { get; set; } = "en";
+    public string Told { get; set; } = "{}";                  // JSON {"<hazard>|<date>": level} already pushed
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public DateTimeOffset? LastSentAt { get; set; }
 }

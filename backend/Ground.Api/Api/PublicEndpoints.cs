@@ -7,8 +7,8 @@ namespace Ground.Api.Api;
 
 /// <summary>
 /// What the resident app may see and send (D-030). Only warnings an operator has activated are
-/// shown, with message text only where two reviewers approved it (§11.4); model scores, drafts and
-/// labels never leave the dashboard. Reports go to a reviewer queue, never straight to labels.
+/// shown, with message text only where two reviewers approved it (§11.4); drafts and labels never
+/// leave the dashboard. The two-week outlook (D-033) is automatic and says so. Reports go to a reviewer queue, never straight to labels.
 /// </summary>
 public static class PublicEndpoints
 {
@@ -40,7 +40,30 @@ public static class PublicEndpoints
         });
 
         pub.MapGet("/cells", async (GroundDb db) =>
-            Results.Ok(await db.Cells.Select(c => new { c.CellId, c.AreaName }).ToListAsync()));
+            Results.Ok(await db.Cells.Select(c => new { c.CellId, c.AreaName, Lat = c.CentroidLat, Lon = c.CentroidLon }).ToListAsync()));
+
+        // D-033: every cell's levels, so the phone picks its own cell and its location never reaches the server.
+        pub.MapGet("/outlook", async (string? lang, OutlookService outlook, CancellationToken ct) =>
+            Results.Ok(await outlook.Latest(lang, ct)));
+
+        // D-034: outlook alarms by push. Only an anonymous Expo push token, the area and the language are kept.
+        pub.MapPost("/push/subscribe", async (PushSubscribeRequest req, HttpContext http, PushService push, PushLimiter limiter, CancellationToken ct) =>
+        {
+            if (!limiter.Allow(http.Connection.RemoteIpAddress?.ToString() ?? "unknown"))
+                return Results.StatusCode(429);
+            var problem = await push.Subscribe(req, ct);
+            return problem is null ? Results.Ok(new { Status = "subscribed" }) : Results.BadRequest(new { error = problem });
+        });
+        pub.MapGet("/push/vapid", (WebPushKeys keys) => Results.Ok(new { keys.PublicKey }));
+        pub.MapPost("/push/subscribe-web", async (WebSubscribeRequest req, HttpContext http, PushService push, PushLimiter limiter, CancellationToken ct) =>
+        {
+            if (!limiter.Allow(http.Connection.RemoteIpAddress?.ToString() ?? "unknown"))
+                return Results.StatusCode(429);
+            var problem = await push.SubscribeWeb(req, ct);
+            return problem is null ? Results.Ok(new { Status = "subscribed" }) : Results.BadRequest(new { error = problem });
+        });
+        pub.MapPost("/push/unsubscribe", async (PushUnsubscribeRequest req, PushService push, CancellationToken ct) =>
+            Results.Ok(new { Removed = await push.Unsubscribe(req.Token ?? "", ct) }));
 
         pub.MapPost("/reports", async (ReportRequest req, HttpContext http, GroundDb db, TimeProvider clock, ReportLimiter limiter) =>
         {
