@@ -5,10 +5,10 @@ import { cellToBoundary } from "h3-js";
 import type { Level, Prediction } from "./api";
 
 export const LEVEL_COLOUR: Record<Level, string> = {
-  Warning: "#c62828",
-  Watch: "#ef8f00",
-  "No alert": "#2e7d32",
-  "Insufficient data": "#6d6d6d",
+  Warning: "#d93838",
+  Watch: "#f08a24",
+  "No alert": "#2f9e6b",
+  "Insufficient data": "#8a94a6",
 };
 
 interface Props {
@@ -26,8 +26,9 @@ export function MapView({ predictions, selected, onSelect }: Props) {
   useEffect(() => {
     if (!box.current || map.current) return;
     map.current = L.map(box.current, { zoomControl: true }).setView([6.51, 3.385], 13);
+    // OpenStreetMap tiles, muted in CSS (.leaflet-tile-pane) so the risk colours stand out.
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 18,
+      maxZoom: 19,
       attribution: "© OpenStreetMap contributors",
     }).addTo(map.current);
     layer.current = L.layerGroup().addTo(map.current);
@@ -42,13 +43,13 @@ export function MapView({ predictions, selected, onSelect }: Props) {
       const ring = cellToBoundary(p.cellId) as [number, number][];
       bounds.push(...ring);
       const poly = L.polygon(ring, {
-        color: p.cellId === selected ? "#111" : "#fff",
-        weight: p.cellId === selected ? 3 : 1,
+        color: p.cellId === selected ? "#0f1b2d" : "#ffffff",
+        weight: p.cellId === selected ? 3 : 1.2,
         fillColor: LEVEL_COLOUR[p.level],
-        fillOpacity: p.level === "Insufficient data" ? 0.35 : 0.55,
+        fillOpacity: p.level === "Insufficient data" ? 0.3 : p.cellId === selected ? 0.75 : 0.55,
         dashArray: p.level === "Insufficient data" ? "4 4" : undefined,
       });
-      poly.bindTooltip(`${p.level} · score ${p.score.toFixed(2)}`);
+      poly.bindTooltip(`<b>${p.level}</b> · score ${p.score.toFixed(2)}`, { sticky: true, className: "maptip" });
       poly.on("click", () => onSelect(p.cellId));
       poly.addTo(g);
     }

@@ -177,6 +177,7 @@ export interface TemplateStatus {
   status: "approved" | "awaiting review" | "changes requested";
   approvals: { reviewer: string; decision: string; comment: string; at: string }[];
   tests: { tested: number; understood: number; notes: string; recordedBy: string; at: string }[];
+  check: { passed: boolean; items: { name: string; ok: boolean; detail: string }[] };
 }
 
 export interface RenderedMessage {
