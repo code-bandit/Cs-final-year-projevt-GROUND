@@ -10,6 +10,18 @@ Complete system for team testing (2026-12-20). **To try it, follow `docs/testing
 (HTTPS server, dashboard, resident web app for iPhone and Android, evening outlook and push alarms), follow
 `deploy/README.md`.
 
+## Try it
+
+| What | Where |
+|---|---|
+| Android app (APK, v1.0.0, 65 MB) | [Download](https://expo.dev/artifacts/eas/GmZmah9-BZfTb0wZdifL6ku80ZWaW-j7o4aTXRXickI.apk). Open the link on an Android phone, tap the file and allow installs from the browser when asked. |
+| Resident web app (iPhone or Android) | https://ground-run-yaba.denmarkeast.cloudapp.azure.com/app/ (in the browser, "Add to Home screen") |
+| Review dashboard | https://ground-run-yaba.denmarkeast.cloudapp.azure.com/ |
+
+The APK connects to the live server above. It does not receive server push alerts (no Firebase file, D-034), but the phone's
+own evening check still raises the outlook alarms. Expo hosts the file and may remove it after its retention period; to build
+it again run `cd mobile && npx eas-cli build -p android --profile preview` (needs the project's Expo login).
+
 | Area | State |
 |---|---|
 | Pilot area | Yaba–Bariga, Lagos (D-001): 55 cells at H3 resolution 8, 14 CV blocks |
