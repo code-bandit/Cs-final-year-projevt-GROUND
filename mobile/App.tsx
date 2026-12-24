@@ -3,7 +3,7 @@ import * as Location from "expo-location";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import {
-  ActivityIndicator, Image, Platform, Pressable, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Switch, Text, TextInput, View,
+  ActivityIndicator, Image, Modal, Platform, Pressable, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Switch, Text, TextInput, View,
 } from "react-native";
 import { enableAlarms, refreshAndNotify, SavedCell, settings, syncPush } from "./src/alerts";
 import { AdvisorAnswer, api, DEFAULT_API, Language, lagosTime, PublicWarning } from "./src/api";
@@ -62,14 +62,7 @@ export default function App() {
             <Text style={s.title}>GROUND</Text>
             <Text style={s.subtitle}>Flood and heat outlook · Yaba–Bariga</Text>
           </View>
-        </View>
-        <View style={s.langs}>
-          {LANGS.map((l) => (
-            <Pressable key={l.code} onPress={() => setLang(l.code)} style={[s.lang, lang === l.code && s.langOn]}
-                       accessibilityRole="button" accessibilityState={{ selected: lang === l.code }}>
-              <Text style={[s.langText, lang === l.code && s.langTextOn]}>{l.label}</Text>
-            </Pressable>
-          ))}
+          <LangPicker lang={lang} setLang={setLang} />
         </View>
       </View>
       <View style={s.body}>
@@ -93,6 +86,39 @@ export default function App() {
         })}
       </View>
     </SafeAreaView>
+  );
+}
+
+/** Language choice: a compact button at the top right that opens a short menu. */
+function LangPicker({ lang, setLang }: { lang: Language; setLang: (l: Language) => void }) {
+  const [open, setOpen] = useState(false);
+  const current = LANGS.find((l) => l.code === lang) ?? LANGS[0];
+  return (
+    <>
+      <Pressable onPress={() => setOpen(true)} style={s.langBtn} accessibilityRole="button"
+                 accessibilityLabel={`Language: ${current.label}. Change language`}>
+        <Icon name="globe-outline" size={16} color="#c4d0e3" />
+        <Text style={s.langBtnText}>{current.label}</Text>
+        <Icon name="chevron-down" size={14} color="#c4d0e3" />
+      </Pressable>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable style={s.langBackdrop} onPress={() => setOpen(false)} accessibilityLabel="Close language menu">
+          <View style={s.langMenu}>
+            {LANGS.map((l) => {
+              const on = l.code === lang;
+              return (
+                <Pressable key={l.code} onPress={() => { setLang(l.code); setOpen(false); }}
+                           style={({ pressed }) => [s.langItem, pressed && { backgroundColor: C.line2 }]}
+                           accessibilityRole="menuitem" accessibilityState={{ selected: on }}>
+                  <Text style={[s.langItemText, on && s.langItemOn]}>{l.label}</Text>
+                  {on && <Icon name="checkmark" size={18} color={C.accent} />}
+                </Pressable>
+              );
+            })}
+          </View>
+        </Pressable>
+      </Modal>
+    </>
   );
 }
 
@@ -571,11 +597,15 @@ const s = StyleSheet.create({
   logo: { width: 34, height: 34 },
   title: { color: "#fff", fontSize: 18, fontWeight: "800", letterSpacing: 2.5 },
   subtitle: { color: "#8fa3c0", fontSize: 12.5, marginTop: 1 },
-  langs: { flexDirection: "row", backgroundColor: "rgba(255,255,255,0.08)", borderRadius: 12, padding: 3 },
-  lang: { flex: 1, alignItems: "center", paddingVertical: 7, borderRadius: 9 },
-  langOn: { backgroundColor: "#fff" },
-  langText: { color: "#c4d0e3", fontSize: 14, fontWeight: "600" },
-  langTextOn: { color: C.navy },
+  langBtn: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 7, paddingHorizontal: 10, borderRadius: 10,
+             backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.14)" },
+  langBtnText: { color: "#fff", fontSize: 13.5, fontWeight: "600" },
+  langBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.25)", alignItems: "flex-end",
+                  paddingTop: Platform.OS === "android" ? 92 : 66, paddingRight: 16 },
+  langMenu: { backgroundColor: "#fff", borderRadius: 12, paddingVertical: 6, minWidth: 170, boxShadow: "0 10px 30px rgba(15,27,45,0.25)" },
+  langItem: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingVertical: 12, paddingHorizontal: 16 },
+  langItemText: { color: C.ink, fontSize: 15 },
+  langItemOn: { color: C.accent, fontWeight: "700" },
   body: { flex: 1 },
   pad: { padding: 16, gap: 12, paddingBottom: 28 },
 
