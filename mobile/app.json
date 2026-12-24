@@ -49,6 +49,12 @@
     ],
     "experiments": {
       "baseUrl": "/app"
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "f86585af-cf79-4978-99c7-1e892cc16267"
+      }
+    },
+    "owner": "thecodebandit"
   }
 }
