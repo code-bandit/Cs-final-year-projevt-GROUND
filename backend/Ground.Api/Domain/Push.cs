@@ -15,22 +15,22 @@ public record WebSubscribeRequest(string Endpoint, WebPushKeysDto Keys, string C
 /// <summary>
 /// Outlook alarms by push (D-034), through Expo's push service (FCM on Android, APNs on iOS). A subscription is an
 /// anonymous Expo push token, the resident's area (one ~0.7 km² cell, chosen on the phone) and a language: no
-/// coordinates, name or number. The rules match the app's local alarms (mobile/src/outlook.ts): the evening
-/// before a day at Yellow or above; a later day rising to Yellow or above; a day coming back down.
+/// coordinates, name or number. The rules match the app's local alarms (mobile/src/outlook.ts) and follow the
+/// resident risk categories (D-043): the evening before a day at the alarm category (configs/risk_bands.json
+/// alert_from, Moderate) or above; a later day rising to it; a day coming back down. Lower categories never alarm;
+/// an operator-activated warning always does.
 /// </summary>
 public class PushService(GroundDb db, OutlookService outlook, IHttpClientFactory http, IConfiguration config, TimeProvider clock,
                          ILogger<PushService> log, WebPushKeys? vapid = null)
 {
     public const string ExpoUrl = "https://exp.host/--/api/v2/push/send";
     static readonly Regex TokenFormat = new(@"^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_\-]{10,}\]$");
-    static readonly int AlarmFrom = OutlookService.Rank("yellow");
+    /// <summary>The category an alarm is about: the level's risk, raised to High (Very high for Red) when an operator
+    /// activated a warning. Replaces the Yellow-level rule and D-041's heat minimum (D-043).</summary>
+    public static string AlarmCategory(OutlookService.LevelDto l) =>
+        RiskBands.Current.ForAlarm(l.Hazard, l.Probability, l.Level, l.OperatorWarning);
 
-    /// <summary>Heat Warnings also need this calibrated probability to alarm (D-041); same as HEAT_ALARM_MIN_P in mobile/src/outlook.ts.</summary>
-    public const float HeatAlarmMinProbability = 0.2f;
-
-    public static bool Alarming(OutlookService.LevelDto l) =>
-        OutlookService.Rank(l.Level) >= AlarmFrom &&
-        (l.Hazard != "heat" || l.OperatorWarning || l.Probability is null || l.Probability >= HeatAlarmMinProbability);
+    public static bool Alarming(OutlookService.LevelDto l) => RiskBands.Current.Alarms(AlarmCategory(l));
 
     public static string? Problem(PushSubscribeRequest r) =>
         r.Token is null || !TokenFormat.IsMatch(r.Token) ? "not an Expo push token"
@@ -85,6 +85,7 @@ public class PushService(GroundDb db, OutlookService outlook, IHttpClientFactory
         return true;
     }
 
+    /// <param name="Level">The alarm category (D-043; older subscriptions may hold an old level name, read as no alarm).</param>
     public record Alert(string Key, string Kind, string Hazard, string Date, string Level);
 
     /// <summary>Same rules as alertsFor in mobile/src/outlook.ts.</summary>
@@ -96,36 +97,44 @@ public class PushService(GroundDb db, OutlookService outlook, IHttpClientFactory
             var key = $"{l.Hazard}|{l.Date}";
             var finalKey = $"final|{key}";
             var before = told.GetValueOrDefault(finalKey) ?? told.GetValueOrDefault(key);
-            int now = OutlookService.Rank(l.Level), was = before is null ? 0 : OutlookService.Rank(before);
-            var on = Alarming(l);
+            var cat = AlarmCategory(l);
+            int now = RiskBands.Rank(cat), was = RiskBands.Rank(before);
+            var on = RiskBands.Current.Alarms(cat);
+            var wasOn = before is not null && RiskBands.Current.Alarms(before);
             if (l.LeadDays <= 1 && l.Confidence == "final")
             {
-                if (on && told.GetValueOrDefault(finalKey) != l.Level)
-                    out_.Add(new Alert(finalKey, "tomorrow", l.Hazard, l.Date, l.Level));
-                else if (!on && was >= AlarmFrom && before != l.Level)
-                    out_.Add(new Alert(finalKey, "lowered", l.Hazard, l.Date, l.Level));
+                if (on && told.GetValueOrDefault(finalKey) != cat)
+                    out_.Add(new Alert(finalKey, "tomorrow", l.Hazard, l.Date, cat));
+                else if (!on && wasOn && before != cat)
+                    out_.Add(new Alert(finalKey, "lowered", l.Hazard, l.Date, cat));
             }
             else if (on && now > was)
-                out_.Add(new Alert(key, "raised", l.Hazard, l.Date, l.Level));
-            else if (was >= AlarmFrom && !on && before != l.Level)
-                out_.Add(new Alert(key, "lowered", l.Hazard, l.Date, l.Level));
+                out_.Add(new Alert(key, "raised", l.Hazard, l.Date, cat));
+            else if (wasOn && !on && before != cat)
+                out_.Add(new Alert(key, "lowered", l.Hazard, l.Date, cat));
         }
         return out_;
     }
 
     static readonly Dictionary<string, Dictionary<string, string>> Words = new()
     {
-        ["en"] = new() { ["flood"] = "flood", ["heat"] = "heat", ["none"] = "No alert", ["watch"] = "Watch", ["unknown"] = "No data",
-            ["tomorrow"] = "{0} {1} level for {2} on {3}", ["raised"] = "{1} outlook raised to {0} for {2} on {3}",
-            ["lowered"] = "{1} outlook lowered to {0} for {2} on {3}",
+        ["en"] = new() { ["flood"] = "flood", ["heat"] = "heat",
+            ["none"] = "none", ["low"] = "low", ["moderate"] = "moderate", ["high"] = "high", ["very_high"] = "very high",
+            ["unavailable"] = "unknown",
+            ["tomorrow"] = "{0} {1} risk for {2} on {3}", ["raised"] = "{1} risk raised to {0} for {2} on {3}",
+            ["lowered"] = "{1} risk lowered to {0} for {2} on {3}",
             ["body"] = "Automatic forecast, not checked by an operator. Open GROUND for advice. Emergency: 112 or 767." },
-        ["pcm"] = new() { ["flood"] = "flood", ["heat"] = "heat", ["none"] = "No alert", ["watch"] = "Watch", ["unknown"] = "No data",
-            ["tomorrow"] = "{0} {1} level for {2} on {3}", ["raised"] = "{1} outlook don go up to {0} for {2} on {3}",
-            ["lowered"] = "{1} outlook don come down to {0} for {2} on {3}",
+        ["pcm"] = new() { ["flood"] = "flood", ["heat"] = "heat",
+            ["none"] = "none", ["low"] = "small", ["moderate"] = "medium", ["high"] = "high", ["very_high"] = "very high",
+            ["unavailable"] = "unknown",
+            ["tomorrow"] = "{0} {1} risk for {2} on {3}", ["raised"] = "{1} risk don go up to {0} for {2} on {3}",
+            ["lowered"] = "{1} risk don come down to {0} for {2} on {3}",
             ["body"] = "Na machine forecast, nobody check am. Open GROUND for advice. Emergency: 112 or 767." },
-        ["yo"] = new() { ["flood"] = "ìkún omi", ["heat"] = "ooru", ["none"] = "Kò sí ìkìlọ̀", ["watch"] = "Watch", ["unknown"] = "Kò sí dátà",
-            ["tomorrow"] = "Ìpele {1} {0} fún {2} ní {3}", ["raised"] = "Àsọtẹ́lẹ̀ {1} ti gòkè sí {0} fún {2} ní {3}",
-            ["lowered"] = "Àsọtẹ́lẹ̀ {1} ti wálẹ̀ sí {0} fún {2} ní {3}",
+        ["yo"] = new() { ["flood"] = "ìkún omi", ["heat"] = "ooru",
+            ["none"] = "kò sí", ["low"] = "kékeré", ["moderate"] = "àárín", ["high"] = "gíga", ["very_high"] = "gíga púpọ̀",
+            ["unavailable"] = "àìmọ̀",
+            ["tomorrow"] = "Ewu {1} {0} fún {2} ní {3}", ["raised"] = "Ewu {1} ti gòkè sí {0} fún {2} ní {3}",
+            ["lowered"] = "Ewu {1} ti wálẹ̀ sí {0} fún {2} ní {3}",
             ["body"] = "Ẹ̀rọ ló sọ àsọtẹ́lẹ̀ yìí; ẹnikẹ́ni kò tíì yẹ̀ ẹ́ wò. Ẹ ṣí GROUND fún ìmọ̀ràn. Pàjáwìrì: 112 tàbí 767." },
     };
 

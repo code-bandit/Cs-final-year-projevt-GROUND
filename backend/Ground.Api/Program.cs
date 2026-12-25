@@ -33,6 +33,9 @@ builder.Services.AddSingleton(TemplateCatalog.Load(templateFile));
 // The automatic message check (D-036) counts as one of the two approvals unless Messages:AutoCheckCounts is false.
 builder.Services.AddScoped(sp => new MessageService(sp.GetRequiredService<GroundDb>(), sp.GetRequiredService<TemplateCatalog>(),
     sp.GetRequiredService<TimeProvider>(), builder.Configuration.GetValue("Messages:AutoCheckCounts", true)));
+// Resident risk categories (D-043): thresholds per hazard from configs/risk_bands.json.
+var riskFile = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Risk:File"] ?? "../../configs/risk_bands.json");
+if (File.Exists(riskFile)) RiskBands.Current = RiskBands.Load(riskFile);
 // Area names (D-037): "Akoka North" instead of a cell id, from configs/area_names.csv.
 var areaNames = AreaNames.Load(Path.Combine(builder.Environment.ContentRootPath,
     builder.Configuration["Areas:File"] ?? "../../configs/area_names.csv"));

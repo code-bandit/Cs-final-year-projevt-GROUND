@@ -1,0 +1,10 @@
+{
+  "_about": "Risk categories shown to residents (D-043). The API classifies every outlook level and warning with these bands; the app, the chatbot and the push alarms all use the API's category, so this file is the only place the thresholds live. A category starts at its threshold (p >= value). Missing or invalid probabilities are 'unavailable', never 'none'.",
+  "_evidence": "Flood: calibrated probabilities match observed rates (hold-out ECE 0.005, prevalence 5.2%), so the bands are read as real chances; High and Very high match the warning severity policy (amber 0.5, red 0.8, configs/experiment.yaml outlook). Heat: the calibrated model over-states chances (development reliability, reports/conformal_stack_heat.md: predicted 0.1-0.3 -> observed 4-7%, 0.5-0.6 -> 20%, 0.6-0.7 -> 28%, 0.7-0.8 -> 41%, 0.8-1.0 -> about 50%), so heat bands start higher. These are initial values for the pilot, not validated thresholds.",
+  "hazards": {
+    "flood": { "low": 0.10, "moderate": 0.25, "high": 0.50, "very_high": 0.80 },
+    "heat": { "low": 0.25, "moderate": 0.50, "high": 0.70, "very_high": 0.90 }
+  },
+  "_alert_from": "Automatic alarms (push and on the phone) start at this category. Lower categories never alarm. Warnings activated by an operator always alarm, whatever the category.",
+  "alert_from": "moderate"
+}

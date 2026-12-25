@@ -124,7 +124,7 @@ public class WebPushTests : IClassFixture<PushFactory>
         Assert.Equal("aes128gcm", call.Req.Content!.Headers.ContentEncoding.Single());
         Assert.StartsWith("vapid t=", call.Req.Headers.GetValues("Authorization").Single());
         var msg = JsonDocument.Parse(Decrypt(call.Body, ua, B64.Decode(auth))).RootElement;
-        Assert.StartsWith("Red heat level for", msg.GetProperty("title").GetString());
+        Assert.StartsWith("Very high heat risk for", msg.GetProperty("title").GetString());
         Assert.True(r.Sent >= 1);
 
         var gone = new PushServiceStub(HttpStatusCode.Gone);

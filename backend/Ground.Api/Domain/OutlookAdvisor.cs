@@ -246,8 +246,8 @@ public static class OutlookAdvisor
                 foreach (var a in areas)
                 {
                     var days = Days(outlook, a, h);
-                    var top = days.OrderByDescending(d => OutlookService.Rank(d.Level)).ThenByDescending(d => d.P ?? 0).First();
-                    sb.AppendLine("• " + t.CompareLine(a.Label, t.Hazard[h], Level(lang, top.Level), Date(top.Date), Pct(top.P)));
+                    var top = days.OrderByDescending(d => RiskBands.Rank(d.Risk)).ThenByDescending(d => d.P ?? 0).First();
+                    sb.AppendLine("• " + t.CompareLine(a.Label, t.Hazard[h], Risk(lang, top.Risk), Date(top.Date), Pct(top.P)));
                 }
         }
         else
@@ -262,24 +262,24 @@ public static class OutlookAdvisor
                 {
                     var day = days.FirstOrDefault(d => d.Date == one.ToString("yyyy-MM-dd"));
                     if (day is not null)
-                        sb.AppendLine("• " + t.First(Date(day.Date), Level(lang, day.Level), Pct(day.P), t.Conf(day.Confidence)));
+                        sb.AppendLine("• " + t.First(Date(day.Date), Risk(lang, day.Risk), Pct(day.P), t.Conf(day.Confidence)));
                     if (day is { Operator: true }) sb.AppendLine("• " + t.Operator);
                     continue;
                 }
                 var first = days[0];
-                sb.AppendLine("• " + t.First(Date(first.Date), Level(lang, first.Level), Pct(first.P), t.Conf(first.Confidence)));
-                var top = days.OrderByDescending(d => OutlookService.Rank(d.Level)).ThenByDescending(d => d.P ?? 0).First();
-                if (OutlookService.Rank(top.Level) <= OutlookService.Rank("none"))
+                sb.AppendLine("• " + t.First(Date(first.Date), Risk(lang, first.Risk), Pct(first.P), t.Conf(first.Confidence)));
+                var top = days.OrderByDescending(d => RiskBands.Rank(d.Risk)).ThenByDescending(d => d.P ?? 0).First();
+                if (RiskBands.Rank(top.Risk) <= RiskBands.Rank(RiskBands.None))
                     sb.AppendLine("• " + t.AllClear(days.Count));
                 else
                 {
-                    sb.AppendLine("• " + t.Highest(days.Count, Level(lang, top.Level), Date(top.Date), Pct(top.P), t.Conf(top.Confidence)));
-                    var warn = days.Where(d => OutlookService.Rank(d.Level) >= OutlookService.Rank("yellow")).Take(6)
-                        .Select(d => $"{Date(d.Date)} {Level(lang, d.Level)}").ToList();
+                    sb.AppendLine("• " + t.Highest(days.Count, Risk(lang, top.Risk), Date(top.Date), Pct(top.P), t.Conf(top.Confidence)));
+                    var warn = days.Where(d => RiskBands.Current.Alarms(d.Risk)).Take(6)
+                        .Select(d => $"{Date(d.Date)} {Risk(lang, d.Risk)}").ToList();
                     if (warn.Count > 0) sb.AppendLine("• " + t.Raised + string.Join(", ", warn));
                 }
-                var watch = days.Count(d => d.Level == "watch");
-                if (watch > 0) sb.AppendLine("• " + t.WatchDays(watch, days.Count));
+                var missing = days.Count(d => d.Risk == RiskBands.Unavailable);
+                if (missing > 0) sb.AppendLine("• " + t.WatchDays(missing, days.Count));
                 if (days.Any(d => d.Operator))
                     sb.AppendLine("• " + t.Operator);
             }
@@ -300,13 +300,13 @@ public static class OutlookAdvisor
         return Make(sb.ToString().Trim(), lang, outlook, label, cell);
     }
 
-    record Day(string Date, string Level, float? P, string Confidence, bool Operator);
+    record Day(string Date, string Level, float? P, string Confidence, bool Operator, string Risk);
 
     /// <summary>Per date, the highest level over the area's cells (and its chance).</summary>
     static List<Day> Days(OutlookService.OutlookDto o, Area a, string hazard) =>
         o.Levels.Where(l => l.Hazard == hazard && a.CellIds.Contains(l.CellId)).GroupBy(l => l.Date).OrderBy(g => g.Key)
-            .Select(g => g.OrderByDescending(l => OutlookService.Rank(l.Level)).ThenByDescending(l => l.Probability ?? 0).First())
-            .Select(l => new Day(l.Date, l.Level, l.Probability, l.Confidence, l.OperatorWarning)).ToList();
+            .Select(g => g.OrderByDescending(l => RiskBands.Rank(l.Risk)).ThenByDescending(l => l.Probability ?? 0).First())
+            .Select(l => new Day(l.Date, l.Level, l.Probability, l.Confidence, l.OperatorWarning, l.Risk)).ToList();
 
     static async Task<string> Why(GroundDb db, DateTimeOffset now, Area a, List<string> hazards, Texts t, CancellationToken ct)
     {
@@ -345,6 +345,8 @@ public static class OutlookAdvisor
             ? d.ToString("ddd d MMM", CultureInfo.GetCultureInfo("en-GB")) : iso;
     static string Pct(float? p) => p is null ? "–" : p < 0.01 ? "under 1%" : $"{Math.Round(p.Value * 100):0}%";
     static string Level(string lang, string level) => T[lang].Levels.GetValueOrDefault(level, level);
+    /// <summary>The resident risk category name (D-043), the same words the app shows.</summary>
+    static string Risk(string lang, string risk) => RiskBands.Name(lang, risk);
 
     record Texts(Dictionary<string, string> Hazard, Dictionary<string, string> Levels, Dictionary<string, string> Confs,
                  Func<string, string, string> Heading, Func<int, string> Parts, Func<string, string, string, string, string> First,
@@ -401,10 +403,10 @@ public static class OutlookAdvisor
             (h, a) => $"{h} outlook for {a}:", n => $"(highest of its {n} map cells)",
             (d, l, p, c) => $"{d}: {l} (chance {p}, confidence {c}).",
             (n, l, d, p, c) => $"Highest in the next {n} days: {l} on {d} (chance {p}, confidence {c}).",
-            n => $"No alert on any of the next {n} days.", "Warning days (Yellow or above): ",
-            (w, n) => $"Watch (possible but uncertain) on {w} of the {n} days.",
+            n => $"No expected risk on any of the next {n} days.", "Days to monitor or act on: ",
+            (w, n) => $"No prediction for {w} of the {n} days; that does not mean no risk.",
             "This includes a warning approved by a GROUND operator.",
-            "Highest level in the next 14 days:", (a, h, l, d, p) => $"{a}, {h.ToLowerInvariant()}: {l} on {d} (chance {p})",
+            "Highest risk in the next 14 days:", (a, h, l, d, p) => $"{a}, {h.ToLowerInvariant()}: {l} on {d} (chance {p})",
             (when, v) => $"From GROUND's outlook issued {when} Lagos time" + (v == "" ? "." : $" (model {v})."),
             "This outlook is out of date: the evening update has not arrived. Treat it with caution.",
             "Chance is the model's estimated probability of impact that day. Confidence (final, medium, low, very low) is how settled the forecast is, and it drops for days further ahead. They are different things.",
@@ -420,10 +422,10 @@ public static class OutlookAdvisor
             (h, a) => $"{h} outlook for {a}:", n => $"(the highest for the {n} map cells)",
             (d, l, p, c) => $"{d}: {l} (chance {p}, confidence {c}).",
             (n, l, d, p, c) => $"The highest for the next {n} days: {l} on {d} (chance {p}, confidence {c}).",
-            n => $"No alert for any of the next {n} days.", "Warning days (Yellow or pass am): ",
-            (w, n) => $"Watch (e fit happen but e no sure) for {w} out of the {n} days.",
+            n => $"No risk wey we expect for any of the next {n} days.", "Days wey you go watch or act: ",
+            (w, n) => $"No prediction for {w} out of the {n} days; e no mean say risk no dey.",
             "E get warning wey GROUND operator don approve.",
-            "The highest level for the next 14 days:", (a, h, l, d, p) => $"{a}, {h.ToLowerInvariant()}: {l} on {d} (chance {p})",
+            "The highest risk for the next 14 days:", (a, h, l, d, p) => $"{a}, {h.ToLowerInvariant()}: {l} on {d} (chance {p})",
             (when, v) => $"From GROUND outlook wey come out {when} Lagos time" + (v == "" ? "." : $" (model {v})."),
             "This outlook don old: the evening update never land. Use am with care.",
             "Chance na how likely the model think say wahala go happen that day. Confidence (final, medium, low, very low) na how sure the forecast be, and e dey drop for days wey far. Dem no be the same thing.",
@@ -440,10 +442,10 @@ public static class OutlookAdvisor
             (h, a) => $"Àsọtẹ́lẹ̀ {h.ToLowerInvariant()} fún {a}:", n => $"(èyí tó ga jù nínú àwọn apá {n})",
             (d, l, p, c) => $"{d}: {l} (àǹfààní {p}, ìdánilójú {c}).",
             (n, l, d, p, c) => $"Èyí tó ga jù lọ ní ọjọ́ {n} tó ń bọ̀: {l} ní {d} (àǹfààní {p}, ìdánilójú {c}).",
-            n => $"Kò sí ìkìlọ̀ ní ọjọ́ {n} tó ń bọ̀.", "Àwọn ọjọ́ ìkìlọ̀ (Yellow tàbí jù bẹ́ẹ̀ lọ): ",
-            (w, n) => $"Watch (ó lè ṣẹlẹ̀ ṣùgbọ́n kò dájú) ní ọjọ́ {w} nínú ọjọ́ {n}.",
+            n => $"Kò sí ewu tí a retí ní ọjọ́ {n} tó ń bọ̀.", "Àwọn ọjọ́ tí ẹ ó máa ṣọ́ra: ",
+            (w, n) => $"Kò sí àsọtẹ́lẹ̀ fún ọjọ́ {w} nínú ọjọ́ {n}; èyí kò túmọ̀ sí pé kò sí ewu.",
             "Ìkìlọ̀ kan wà tí òṣìṣẹ́ GROUND ti fọwọ́ sí.",
-            "Ìpele tó ga jù lọ ní ọjọ́ 14 tó ń bọ̀:", (a, h, l, d, p) => $"{a}, {h.ToLowerInvariant()}: {l} ní {d} (àǹfààní {p})",
+            "Ewu tó ga jù lọ ní ọjọ́ 14 tó ń bọ̀:", (a, h, l, d, p) => $"{a}, {h.ToLowerInvariant()}: {l} ní {d} (àǹfààní {p})",
             (when, v) => $"Láti inú àsọtẹ́lẹ̀ GROUND ti {when} (àkókò Èkó)" + (v == "" ? "." : $" (àwòṣe {v})."),
             "Àsọtẹ́lẹ̀ yìí ti pẹ́: ìmúdójúìwọ̀n ìrọ̀lẹ́ kò dé. Ẹ ṣọ́ra.",
             "Àǹfààní ni bí àwòṣe ṣe rò pé ó ṣeé ṣe kí nǹkan ṣẹlẹ̀ lọ́jọ́ náà. Ìdánilójú (final, medium, low, very low) ni bí àsọtẹ́lẹ̀ ṣe dájú tó; ó ń dínkù fún àwọn ọjọ́ tó jìnnà. Wọn kì í ṣe ohun kan náà.",

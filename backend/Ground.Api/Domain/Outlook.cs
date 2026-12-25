@@ -117,11 +117,19 @@ public class OutlookService(GroundDb db, TimeProvider clock)
 
     public record DayDto(string Date, DateTimeOffset WindowStart, DateTimeOffset WindowEnd, int LeadDays, string Confidence);
     public record CellDto(string CellId, string? Area, double? Lat, double? Lon);
+    /// <param name="Risk">Resident-facing category from the probability (D-043, <see cref="RiskBands"/>).</param>
+    /// <param name="PreviousRisk">The category the previous evening's issue gave the same window, if any.</param>
     public record LevelDto(string CellId, string Hazard, string Date, string Level, string? Previous, float? Probability,
-                           string Confidence, int LeadDays, bool OperatorWarning);
+                           string Confidence, int LeadDays, bool OperatorWarning, string Risk = RiskBands.Unavailable,
+                           string? PreviousRisk = null);
     /// <param name="DataNotice">Set when the issue was made with reduced inputs (QA D-01); null otherwise.</param>
+    /// <param name="Stale">True when the latest issue is older than <see cref="StaleAfter"/> (the evening run failed).</param>
+    /// <param name="Risk">The bands, alarm category and category words used for this response (D-043).</param>
     public record OutlookDto(DateTimeOffset? IssuedAt, string Notice, string Language, List<DayDto> Days, List<CellDto> Cells,
-                             List<LevelDto> Levels, string? DataNotice = null);
+                             List<LevelDto> Levels, string? DataNotice = null, bool Stale = false, RiskBands.Info? Risk = null);
+
+    /// <summary>An outlook older than this is out of date (the job runs every evening).</summary>
+    public static readonly TimeSpan StaleAfter = TimeSpan.FromHours(36);
 
     /// <summary>The latest issue's levels for windows not yet over, each with the level the previous issue gave the
     /// same window (null if it had none), raised to any active operator warning that overlaps the window.</summary>
@@ -133,13 +141,13 @@ public class OutlookService(GroundDb db, TimeProvider clock)
             .Select(c => new CellDto(c.CellId, c.AreaName, c.CentroidLat, c.CentroidLon)).ToList();
         var issues = (await db.OutlookIssues.ToListAsync(ct)).OrderByDescending(i => i.IssuedAt).Take(2).ToList();
         if (issues.Count == 0)
-            return new OutlookDto(null, Notice[language], language, [], cells, []);
+            return new OutlookDto(null, Notice[language], language, [], cells, [], Risk: RiskBands.Current.Describe(language));
 
         var latest = (await db.OutlookLevels.Where(l => l.IssueId == issues[0].IssueId).ToListAsync(ct))
             .Where(l => l.WindowEnd > now).ToList();
         var previous = issues.Count > 1
             ? (await db.OutlookLevels.Where(l => l.IssueId == issues[1].IssueId).ToListAsync(ct))
-                .ToDictionary(l => (l.CellId, l.Hazard, l.WindowStart), l => l.Level)
+                .ToDictionary(l => (l.CellId, l.Hazard, l.WindowStart), l => (l.Level, l.Probability))
             : new();
         var active = (await db.Warnings.Where(w => w.Status == WarningStatus.Active).ToListAsync(ct))
             .Where(w => w.ExpiresAt > now).ToList();
@@ -150,12 +158,17 @@ public class OutlookService(GroundDb db, TimeProvider clock)
                                       && (a.IssuedAt ?? now) < l.WindowEnd)
                 .OrderByDescending(a => Rank(a.Severity)).FirstOrDefault();
             var level = w is not null && Rank(w.Severity) > Rank(l.Level) ? w.Severity : l.Level;
-            return new LevelDto(l.CellId, l.Hazard, l.Date, level, previous.GetValueOrDefault((l.CellId, l.Hazard, l.WindowStart)),
-                                l.Probability, l.Confidence, l.LeadDays, w is not null);
+            var bands = RiskBands.Current;
+            string? prevLevel = null, prevRisk = null;
+            if (previous.TryGetValue((l.CellId, l.Hazard, l.WindowStart), out var prev))
+                (prevLevel, prevRisk) = (prev.Level, bands.Classify(l.Hazard, prev.Probability, prev.Level));
+            return new LevelDto(l.CellId, l.Hazard, l.Date, level, prevLevel, l.Probability, l.Confidence, l.LeadDays, w is not null,
+                                bands.Classify(l.Hazard, l.Probability, l.Level), prevRisk);
         }).ToList();
         var days = latest.GroupBy(l => l.Day).OrderBy(g => g.Key)
             .Select(g => g.First()).Select(l => new DayDto(l.Date, l.WindowStart, l.WindowEnd, l.LeadDays, l.Confidence)).ToList();
         return new OutlookDto(issues[0].IssuedAt, Notice[language], language, days, cells, levels,
-                              DataNotice(issues[0].Notes, language));
+                              DataNotice(issues[0].Notes, language), now - issues[0].IssuedAt > StaleAfter,
+                              RiskBands.Current.Describe(language));
     }
 }

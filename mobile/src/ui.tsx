@@ -4,7 +4,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import type { ComponentProps, ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { StyleProp, ViewStyle } from "react-native";
-import type { Level } from "./outlook";
+import type { Level, Risk } from "./outlook";
 
 export const C = {
   navy: "#0f1b2d",
@@ -31,6 +31,15 @@ export const LEVEL: Record<Level, { bg: string; fg: string }> = {
   yellow: { bg: "#f6c445", fg: "#3b2a00" },
   amber: { bg: "#f08a24", fg: "#2b1300" },
   red: { bg: "#d93838", fg: "#ffffff" },
+};
+/** Risk category colours (D-043). Always shown with the category's name, never colour alone. */
+export const RISK: Record<Risk, { bg: string; fg: string }> = {
+  none: { bg: "#dcf3e6", fg: "#17603f" },
+  low: { bg: "#e3eefc", fg: "#1d4f91" },
+  moderate: { bg: "#f6c445", fg: "#3b2a00" },
+  high: { bg: "#f08a24", fg: "#2b1300" },
+  very_high: { bg: "#d93838", fg: "#ffffff" },
+  unavailable: { bg: "#e4e8ef", fg: "#4a5568" },
 };
 export const SEVERITY = { yellow: LEVEL.yellow, amber: LEVEL.amber, red: LEVEL.red } as const;
 

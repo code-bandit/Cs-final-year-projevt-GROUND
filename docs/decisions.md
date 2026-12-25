@@ -401,7 +401,7 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
   - The advisor matched the expected intent on 28 of 30. One mistake: an off-topic Pidgin question got the privacy answer.
   - **Needs:** 2–3 people with flood or public-health knowledge, at least one fluent Yoruba reader.
 
-## D-041 Heat alarms need probability ≥ 0.2 — proposed (team chose 2026-12-22)
+## D-041 Heat alarms need probability ≥ 0.2 — superseded by D-043 (team chose 2026-12-22)
 - **Why:** alarms already fired only on Warning (Yellow or above), but heat Warnings covered about 1 area-day in 10.
   - The live outlook had 124 of 770 heat area-days at Yellow.
   - On the hold-out, 9 of 1,332 heat Warnings were real.
@@ -433,4 +433,26 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
   - Pidgin and Yoruba template wording is marked as not yet checked, until a reviewer approves it.
 - **Not done, and why:** LoRA fine-tuning of an open model (Qwen 2.5 1.5B, Llama 3.2 1B or Gemma 3 1B). The live server has under 1 GB of memory and no GPU, the development Mac is Intel with 16 GB, and there is no budget for paid APIs. The optional local-model mode (Ollama, D-031) remains for machines that can run one. Fine-tuning, and evaluating it on held-out questions, is future work.
 - **Tests:** `OutlookAdvisorTests` on the real 22 Dec 2026 outlook and the real area names (area, follow-up, out-of-date, comparison, why, concept, unknown area, Pidgin, and safety questions staying with reviewed answers).
+
+## D-043 Resident risk categories from calibrated probability; alarms from Moderate — proposed (2026-12-25)
+- **Why:** the team's "Landing Page Redesign & Risk Communication Specification" asks the app to show each hazard as a category residents can act on (No expected risk, Low, Moderate, High, Very high), with the chance, a description, a status and an action. It also asks that Watch is not the default, that missing data is never shown as safe, and that one backend rule decides the category.
+  - The pipeline's conformal level (none / watch / yellow / amber / red) answers a different question: whether the model can rule the hazard out. On the live outlook most area-days are Watch, even at a 1–2% flood chance. That is what residents saw as the default.
+- **Decision:** the API classifies each outlook day from its calibrated probability, using per-hazard thresholds in `configs/risk_bands.json`:
+
+  | Hazard | Low | Moderate | High | Very high |
+  |---|---|---|---|---|
+  | Flood | ≥ 10% | ≥ 25% | ≥ 50% | ≥ 80% |
+  | Heat | ≥ 25% | ≥ 50% | ≥ 70% | ≥ 90% |
+
+  - Below Low is "No expected risk". No probability, a level of "unknown", or a value outside 0–1 is "Prediction unavailable", never "none".
+  - **One source of truth:** `Domain/Risk.cs` (`RiskBands`) is the only code that classifies. It loads and validates the file at start-up, and the outlook, the warnings feed, the push alarms and the Ask outlook answers all use it. The app only displays what the API sends.
+  - The conformal level stays in the API, the dashboard and the thesis for operators and evaluation. Residents now see categories.
+- **How the thresholds were chosen** (development season and live outlook only; the hold-out was not used and the models were not changed):
+  - Flood is calibrated (hold-out ECE 0.005, reported before this change). The spec's defaults were kept, and High and Very high line up with the existing Amber (p ≥ 0.5) and Red (p ≥ 0.8) policy.
+  - Heat over-states its chance. On development data, a predicted 0.5–0.6 was followed by heat stress about 20% of the time, 0.6–0.7 about 28%, 0.7–0.8 about 41% and 0.8–1.0 about 50%. The heat bands therefore start higher.
+- **Alarms:** a push or phone alarm fires when a day reaches `alert_from` (Moderate) or above, using the same rules as before (the night before, raised, lowered). Low and No expected risk never alarm. An operator's activated warning always alarms, as at least High (Very high when Red). This replaces D-041's heat rule (p ≥ 0.2) and the Yellow-level rule.
+- **Consequence, stated plainly:** the live flood model's probabilities are 0.7–7.5% (development: nothing above 0.2). With these bands, flood days are almost always "No expected risk" or "Low", and **automatic flood alarms will in practice not fire** with the current model. Only an operator's warning will alarm for flood. Heat days reach Moderate on a few hot days.
+  - The team accepts this for now, because the alternative was showing residents "Watch" at a 2% chance. Lowering the flood bands (for example Moderate ≥ 5%) is a single-file change, but needs a decision with evidence. See `docs/risk_communication.md`.
+- **API changes (additive, no database change):** outlook levels gain `risk` and `previousRisk`; the outlook gains `stale` (older than 36 hours) and `risk` (thresholds, `alertFrom`, category names and statuses in the requested language); warnings gain `probability`, `risk` and `updatedAt`.
+- **Tests:** `RiskTests` (26 cases: bands, boundaries including float rounding, unavailable inputs, alarms and operator warnings, the config file and refusing a bad one, the public outlook fields, stale, previous category), updated `PushTests` and `WebPushTests`, and `mobile/tests/outlook.test.mjs` (`npm test`).
 

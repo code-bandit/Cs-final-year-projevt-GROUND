@@ -14,7 +14,7 @@ import * as TaskManager from "expo-task-manager";
 import { Platform } from "react-native";
 import { api, DEFAULT_API, Language } from "./api";
 import { askPermission, subscribeWeb, unsubscribeWeb } from "./webpush";
-import { Alert, alertsFor, alertText, forCell, Level, Outlook } from "./outlook";
+import { Alert, alertsFor, alertText, forCell, Outlook } from "./outlook";
 
 export const TASK = "ground-outlook-refresh";
 const K = { server: "ground.server", lang: "ground.lang", cell: "ground.cell", told: "ground.told", on: "ground.alarms",
@@ -97,8 +97,8 @@ export async function refreshAndNotify(): Promise<{ outlook: Outlook; alerts: Al
   const outlook = await api.outlook(server, lang);
   // With push the server raises the alarms; the web app has no local alarms.
   if (!cell || pushed || Platform.OS === "web") return { outlook, alerts: [] };
-  const told: Record<string, Level> = JSON.parse((await AsyncStorage.getItem(K.told)) ?? "{}");
-  const alerts = alertsFor(forCell(outlook, cell.cellId), told);
+  const told: Record<string, string> = JSON.parse((await AsyncStorage.getItem(K.told)) ?? "{}");
+  const alerts = alertsFor(forCell(outlook, cell.cellId), told, outlook.risk?.alertFrom ?? "moderate");
   if (on && alerts.length) {
     const perm = await Notifications.getPermissionsAsync();
     if (perm.granted || perm.ios?.status === IosAuthorizationStatus.PROVISIONAL)

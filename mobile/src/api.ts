@@ -1,7 +1,7 @@
 // The app talks only to the API's /public endpoints (D-030): active warnings, reports, the advisor and the
 // two-week outlook (D-033), which comes for every area so the phone never sends its location.
 
-import type { Outlook } from "./outlook";
+import type { Outlook, Risk } from "./outlook";
 
 export type Language = "en" | "pcm" | "yo";
 
@@ -15,6 +15,9 @@ export interface PublicWarning {
   expiresAt: string;
   message: string | null;
   messageStatus: string;
+  probability?: number | null;   // the model's chance when the warning was raised, if it had one
+  risk?: Risk;                   // resident category (D-043): an operator's warning is at least High
+  updatedAt?: string | null;
 }
 
 export interface WarningsResponse {

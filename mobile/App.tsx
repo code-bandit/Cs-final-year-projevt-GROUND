@@ -9,24 +9,35 @@ import { enableAlarms, refreshAndNotify, SavedCell, settings, syncPush } from ".
 import { AdvisorAnswer, api, DEFAULT_API, Language, lagosTime, PublicWarning } from "./src/api";
 import { needsHomeScreen } from "./src/webpush";
 import { strings } from "./src/strings";
-import { forCell, hazardName, Hazard, levelName, nearestCell, Outlook as OutlookData, OutlookLevel, rank } from "./src/outlook";
-import { Banner, Button, C, Card, Empty, hazardIcon, Icon, IconName, LEVEL, SectionTitle, SEVERITY, u } from "./src/ui";
+import {
+  Band, DayRow, forCell, Hazard, nearestCell, Outlook as OutlookData, OutlookCell, OutlookLevel, relativeDay, Risk, RISKS,
+  riskOf, riskRank, summarise,
+} from "./src/outlook";
+import { Banner, Button, C, Card, Empty, hazardIcon, Icon, IconName, RISK, SectionTitle, SEVERITY, u } from "./src/ui";
 
-type Tab = "outlook" | "warnings" | "report" | "ask" | "about";
+// Landing page redesign and risk communication (D-043): Overview, Warnings, Map, Ask, About; Report stays reachable
+// from Overview and Warnings. Every risk category shown here comes from the API (configs/risk_bands.json).
+type Tab = "overview" | "warnings" | "map" | "ask" | "about";
 
 const LANGS: { code: Language; label: string }[] = [
   { code: "en", label: "English" }, { code: "pcm", label: "Pidgin" }, { code: "yo", label: "Yorùbá" },
 ];
-const TABS: { id: Tab; label: "tabOutlook" | "tabWarnings" | "tabReport" | "tabAsk" | "tabAbout"; icon: IconName; iconOn: IconName }[] = [
-  { id: "outlook", label: "tabOutlook", icon: "calendar-outline", iconOn: "calendar" },
+type TabKey = "tabOverview" | "tabWarnings" | "tabMap" | "tabAsk" | "tabAbout";
+const TABS: { id: Tab; label: TabKey; icon: IconName; iconOn: IconName }[] = [
+  { id: "overview", label: "tabOverview", icon: "home-outline", iconOn: "home" },
   { id: "warnings", label: "tabWarnings", icon: "notifications-outline", iconOn: "notifications" },
-  { id: "report", label: "tabReport", icon: "megaphone-outline", iconOn: "megaphone" },
+  { id: "map", label: "tabMap", icon: "map-outline", iconOn: "map" },
   { id: "ask", label: "tabAsk", icon: "chatbubbles-outline", iconOn: "chatbubbles" },
   { id: "about", label: "tabAbout", icon: "information-circle-outline", iconOn: "information-circle" },
 ];
-const CONFIDENCE: Record<string, { text: string; dots: number }> = {
-  final: { text: "Final", dots: 4 }, medium: { text: "Likely", dots: 3 },
-  low: { text: "May change", dots: 2 }, very_low: { text: "Early guide", dots: 1 },
+const DOTS: Record<string, number> = { final: 4, medium: 3, low: 2, very_low: 1 };
+// Used only if the server sends no category names (an older server); its levels then carry no category either,
+// so every day shows as unavailable rather than safe.
+const NAMES_EN: Record<Risk, string> = {
+  none: "No expected risk", low: "Low", moderate: "Moderate", high: "High", very_high: "Very high", unavailable: "Prediction unavailable",
+};
+const STATUS_EN: Record<Risk, string> = {
+  none: "No alert", low: "No alert", moderate: "Monitor", high: "Warning", very_high: "Severe warning", unavailable: "No prediction",
 };
 const DEPTH: { value: 1 | 2 | 3; label: string; hint: string; colour: keyof typeof SEVERITY; icon: IconName }[] = [
   { value: 1, label: "Puddles / ankle deep", hint: "You can still walk or drive past", colour: "yellow", icon: "water-outline" },
@@ -42,20 +53,52 @@ const SUGGEST: Record<Language, string[]> = {
        "Ṣé ó dáa láti rìn nínú omi ìkún?", "Kí ni kí n ṣe nígbà tí ooru bá pọ̀ jù?"],
 };
 const offline = (e: Error) => `Can't reach the GROUND server (${e.message}). Check your connection, or the address under About.`;
-const dayLabel = (iso: string, opts: Intl.DateTimeFormatOptions) =>
-  new Date(iso).toLocaleDateString("en-GB", { ...opts, timeZone: "Africa/Lagos" });
+const dayLabel = (date: string, opts: Intl.DateTimeFormatOptions) =>
+  new Date(`${date}T12:00:00Z`).toLocaleDateString("en-GB", { ...opts, timeZone: "Africa/Lagos" });
+const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+const areaName = (c: OutlookCell) => c.area ?? `area ${c.cellId.slice(-6, -3)}`;
+/** A probability as the resident reads it; never rounded down to a reassuring 0%. */
+const pct = (p: number) => (p < 0.01 ? "<1%" : `${Math.round(p * 100)}%`);
+const riskName = (d: OutlookData | null, r: Risk) => d?.risk?.names?.[r] ?? NAMES_EN[r];
+const riskStatus = (d: OutlookData | null, r: Risk) => d?.risk?.statuses?.[r] ?? STATUS_EN[r];
+/** "Today", "Tomorrow" or the weekday, from the day's date and the current Lagos date (the old screen called the
+ *  first day "Tomorrow" even once that day had begun). */
+function dayName(lang: Language, date: string, style: "long" | "short" = "long") {
+  const t = strings(lang), rel = relativeDay(date);
+  return rel === "today" ? t.today : rel === "tomorrow" ? t.tomorrow : dayLabel(date, { weekday: style });
+}
+const chanceOf = (l: OutlookLevel | undefined) =>
+  l && l.probability != null && riskOf(l) !== "unavailable" ? l.probability : null;
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>("outlook");
+  const [tab, setTab] = useState<Tab>("overview");
+  const [reporting, setReporting] = useState(false);
   const [lang, setLangState] = useState<Language>("en");
   const [server, setServerState] = useState(DEFAULT_API);
-  useEffect(() => {                                    // the background refresh reads the same saved settings
-    settings.server().then(setServerState);
-    settings.lang().then(setLangState);
+  const [data, setData] = useState<OutlookData | null>(null);
+  const [cell, setCell] = useState<SavedCell | null>(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  // The outlook is shared by Overview, Warnings and Map. refreshAndNotify reads the saved server and language,
+  // so it runs after they are stored.
+  const load = useCallback(() => {
+    setBusy(true); setErr("");
+    refreshAndNotify()
+      .then((r) => r && setData(r.outlook))
+      .catch((e: Error) => setErr(offline(e)))
+      .finally(() => setBusy(false));
   }, []);
+  useEffect(() => {
+    Promise.all([settings.server(), settings.lang(), settings.cell()]).then(([sv, l, c]) => {
+      setServerState(sv); setLangState(l); setCell(c); load();
+    });
+  }, [load]);
   // Push alarms follow the language and server, so re-register after either changes.
-  const setLang = (l: Language) => { setLangState(l); settings.setLang(l).then(syncPush); };
-  const setServer = (v: string) => { setServerState(v); settings.setServer(v).then(syncPush); };
+  const setLang = (l: Language) => { setLangState(l); settings.setLang(l).then(() => { syncPush(); load(); }); };
+  const setServer = (v: string) => { setServerState(v); settings.setServer(v).then(() => { syncPush(); load(); }); };
+  const t = strings(lang);
+  const shared = { data, cell, lang, busy, err, load };
   return (
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
@@ -63,28 +106,43 @@ export default function App() {
         <View style={s.brandRow}>
           <Image source={require("./assets/logo.png")} style={s.logo} accessibilityIgnoresInvertColors />
           <View style={{ flex: 1 }}>
-            <Text style={s.title}>GROUND</Text>
-            <Text style={s.subtitle}>{strings(lang).subtitle}</Text>
+            <Text style={s.title} accessibilityRole="header">GROUND</Text>
+            <Text style={s.subtitle} numberOfLines={1}>{t.tagline}</Text>
+            <Text style={s.place} numberOfLines={1}>{t.place(cell?.area ?? null)}</Text>
           </View>
           <LangPicker lang={lang} setLang={setLang} />
         </View>
       </View>
       <View style={s.body}>
-        {tab === "outlook" && <Outlook server={server} lang={lang} />}
-        {tab === "warnings" && <Warnings server={server} lang={lang} />}
-        {tab === "report" && <Report server={server} lang={lang} />}
-        {tab === "ask" && <Ask server={server} lang={lang} />}
-        {tab === "about" && <About server={server} setServer={setServer} />}
+        {reporting ? (
+          <View style={{ flex: 1 }}>
+            <Pressable onPress={() => setReporting(false)} style={s.backBar} accessibilityRole="button" accessibilityLabel={t.back}>
+              <Icon name="arrow-back" size={20} color={C.accent} />
+              <Text style={s.backText}>{t.back}</Text>
+              <Text style={[s.cardTitle, { flex: 1, textAlign: "right" }]} numberOfLines={1}>{t.reportFlooding}</Text>
+            </Pressable>
+            <Report server={server} lang={lang} />
+          </View>
+        ) : (
+          <>
+            {tab === "overview" && <Overview {...shared} setCell={setCell} onReport={() => setReporting(true)} />}
+            {tab === "warnings" && <Warnings {...shared} server={server} onReport={() => setReporting(true)} />}
+            {tab === "map" && <RiskMap {...shared} />}
+            {tab === "ask" && <Ask server={server} lang={lang} />}
+            {tab === "about" && <About server={server} setServer={setServer} />}
+          </>
+        )}
       </View>
       <View style={s.tabs}>
-        {TABS.map((t) => {
-          const on = tab === t.id;
+        {TABS.map((x) => {
+          const on = tab === x.id && !reporting;
           return (
-            <Pressable key={t.id} onPress={() => setTab(t.id)} style={s.tab} accessibilityRole="tab" accessibilityState={{ selected: on }}>
+            <Pressable key={x.id} onPress={() => { setTab(x.id); setReporting(false); }} style={s.tab}
+                       accessibilityRole="tab" accessibilityState={{ selected: on }}>
               <View style={[s.tabPill, on && s.tabPillOn]}>
-                <Icon name={on ? t.iconOn : t.icon} size={22} color={on ? C.accent : C.muted} />
+                <Icon name={on ? x.iconOn : x.icon} size={22} color={on ? C.accent : C.muted} />
               </View>
-              <Text style={[s.tabText, on && s.tabTextOn]} numberOfLines={1}>{strings(lang)[t.label]}</Text>
+              <Text style={[s.tabText, on && s.tabTextOn]} numberOfLines={1}>{t[x.label]}</Text>
             </Pressable>
           );
         })}
@@ -92,6 +150,8 @@ export default function App() {
     </SafeAreaView>
   );
 }
+
+interface Shared { data: OutlookData | null; cell: SavedCell | null; lang: Language; busy: boolean; err: string; load: () => void }
 
 /** Language choice: a compact button at the top right that opens a short menu. */
 function LangPicker({ lang, setLang }: { lang: Language; setLang: (l: Language) => void }) {
@@ -126,24 +186,7 @@ function LangPicker({ lang, setLang }: { lang: Language; setLang: (l: Language) 
   );
 }
 
-// ---------------------------------------------------------------- outlook
-
-function Pill({ l, lang, hazard, big }: { l?: OutlookLevel; lang: Language; hazard: Hazard; big?: boolean }) {
-  const lv = l?.level ?? "unknown";
-  const col = LEVEL[lv];
-  const up = l?.previous && l.previous !== l.level ? rank(l.level) > rank(l.previous) : null;
-  const label = l ? levelName(lang, l.level) : "–";
-  return (
-    <View style={[big ? s.tile : s.pill, { backgroundColor: col.bg }]}
-          accessibilityLabel={`${hazardName(lang, hazard)} ${label}${up == null ? "" : up ? ", up" : ", down"}${l?.operatorWarning ? ", checked by an operator" : ""}`}>
-      {big && <Icon name={hazardIcon(hazard)} size={22} color={col.fg} />}
-      {big && <Text style={[s.tileHazard, { color: col.fg }]}>{hazardName(lang, hazard)}</Text>}
-      <Text style={[big ? s.tileLevel : s.pillText, { color: col.fg }]} numberOfLines={1}>{label}</Text>
-      {up != null && <Icon name={up ? "arrow-up" : "arrow-down"} size={big ? 18 : 13} color={col.fg} />}
-      {l?.operatorWarning && <Icon name="shield-checkmark" size={big ? 18 : 13} color={col.fg} />}
-    </View>
-  );
-}
+// ---------------------------------------------------------------- shared pieces
 
 function Dots({ n }: { n: number }) {
   return (
@@ -153,35 +196,161 @@ function Dots({ n }: { n: number }) {
   );
 }
 
-function Outlook({ server, lang }: { server: string; lang: Language }) {
-  const [data, setData] = useState<OutlookData | null>(null);
-  const [cell, setCell] = useState<SavedCell | null>(null);
+/** A category chip: colour plus the category's name, so colour is never the only signal. */
+function RiskChip({ r, data, short, lang }: { r: Risk; data: OutlookData | null; short?: boolean; lang: Language }) {
+  const col = RISK[r];
+  const label = short && r === "none" ? strings(lang).shortNone : short && r === "unavailable" ? "–" : riskName(data, r);
+  return (
+    <View style={[s.chip, { backgroundColor: col.bg }]}>
+      <Text style={[s.chipText, { color: col.fg }]} numberOfLines={2}>{label}</Text>
+    </View>
+  );
+}
+
+function StaleAndNotice({ data, lang }: { data: OutlookData | null; lang: Language }) {
+  const t = strings(lang);
+  return (
+    <>
+      {data?.stale ? <Banner kind="warn" icon="time-outline">{t.stale(lagosTime(data.issuedAt))}</Banner> : null}
+      {data?.dataNotice ? <Banner kind="warn" icon="alert-circle-outline">{data.dataNotice}</Banner> : null}
+    </>
+  );
+}
+
+/** The CURRENT OUTLOOK message for one day. It never reassures when a hazard is Moderate or above, and a missing
+ *  prediction is said to be missing, not safe. */
+function summaryLines(lang: Language, data: OutlookData, row: DayRow): [string, string] {
+  const t = strings(lang);
+  const f = riskOf(row.flood), h = riskOf(row.heat);
+  const sm = summarise(f, h);
+  const of = (z: Hazard) => (z === "flood" ? f : h);
+  const line = (z: Hazard) => of(z) === "unavailable" ? t.summary.otherMissing(t.hazardWord[z])
+    : t.summary.other(t.hazardRisk[z], riskName(data, of(z)));
+  switch (sm.kind) {
+    case "unavailable": return t.summary.unavailable as [string, string];
+    case "both": return t.summary.both as [string, string];
+    case "calm": return t.summary.calm as [string, string];
+    case "one": {
+      const e = sm.elevated[0], other: Hazard = e === "flood" ? "heat" : "flood";
+      const [a, b] = t.summary.one(t.hazardWord[e], line(other));
+      return [cap(a), b];
+    }
+    case "partial": {
+      const known: Hazard = sm.missing[0] === "flood" ? "heat" : "flood";
+      const [a, b] = t.summary.partial(line(known), t.hazardWord[sm.missing[0]]);
+      return [a, b];
+    }
+  }
+}
+
+function RiskCard({ hazard, l, data, lang }: { hazard: Hazard; l?: OutlookLevel; data: OutlookData; lang: Language }) {
+  const t = strings(lang);
+  const r = riskOf(l), col = RISK[r], p = chanceOf(l);
+  const prev = l?.previousRisk && l.previousRisk !== r ? l.previousRisk : null;
+  const up = prev ? riskRank(r) > riskRank(prev) : null;
+  const chance = p != null ? t.chance(pct(p)) : t.noChance;
+  return (
+    <View style={[u.card, { padding: 0, gap: 0, overflow: "hidden" }]}
+          accessibilityLabel={`${t.hazardRisk[hazard]}: ${riskName(data, r)}. ${chance}. ${t.status}: ${riskStatus(data, r)}.`}>
+      <View style={[s.riskHead, { backgroundColor: col.bg }]}>
+        <Icon name={hazardIcon(hazard)} size={22} color={col.fg} />
+        <View style={{ flex: 1 }}>
+          <Text style={[s.riskHazard, { color: col.fg }]}>{t.hazardRisk[hazard]}</Text>
+          <Text style={[s.riskName, { color: col.fg }]}>{riskName(data, r)}</Text>
+        </View>
+        <Text style={[s.riskPct, { color: col.fg }]}>{p != null ? pct(p) : "–"}</Text>
+      </View>
+      <View style={{ padding: 14, gap: 7 }}>
+        <Text style={s.metaStrong}>{chance}</Text>
+        <Text style={s.message}>{t.desc[hazard][r]}</Text>
+        <Text style={s.metaText}><Text style={{ fontWeight: "700" }}>{t.status}: </Text>{riskStatus(data, r)}</Text>
+        <View style={s.actionBox}>
+          <Icon name="hand-left-outline" size={16} color={C.ink2} />
+          <Text style={[s.metaText, { flex: 1 }]}>{t.action[hazard][r]}</Text>
+        </View>
+        {l && (
+          <View style={s.metaRow}>
+            <Dots n={DOTS[l.confidence] ?? 1} />
+            <Text style={s.small}>{t.confidence}: {t.conf[l.confidence] ?? l.confidence}</Text>
+          </View>
+        )}
+        {prev && (
+          <View style={s.metaRow}>
+            <Icon name={up ? "arrow-up" : "arrow-down"} size={14} color={C.ink2} />
+            <Text style={[s.small, { flex: 1 }]}>{t.changed(riskName(data, prev))}</Text>
+          </View>
+        )}
+        {l?.operatorWarning && (
+          <View style={s.metaRow}>
+            <Icon name="shield-checkmark" size={14} color={C.ok} />
+            <Text style={[s.small, { flex: 1 }]}>{t.operatorChecked}</Text>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+/** Selectable day cards for the 14-day outlook. Scrolls sideways inside its own row, never the page. */
+function DayStrip({ rows, sel, setSel, data, lang }: { rows: DayRow[]; sel: number; setSel: (i: number) => void; data: OutlookData; lang: Language }) {
+  const t = strings(lang);
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
+      {rows.map((r, i) => {
+        const on = i === sel;
+        const changed = [r.flood, r.heat].some((l) => l?.previousRisk && l.previousRisk !== riskOf(l));
+        const name = dayName(lang, r.day.date, "short");
+        return (
+          <Pressable key={r.day.date} onPress={() => setSel(i)} style={[s.dayCard, on && s.dayCardOn]}
+                     accessibilityRole="button" accessibilityState={{ selected: on }}
+                     accessibilityLabel={`${name} ${dayLabel(r.day.date, { day: "numeric", month: "short" })}. ` +
+                       `${t.hazardRisk.flood}: ${riskName(data, riskOf(r.flood))}. ${t.hazardRisk.heat}: ${riskName(data, riskOf(r.heat))}.` +
+                       (changed ? ` ${t.changed("").trim()}.` : "")}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <Text style={[s.dayName, on && { color: C.accent }]} numberOfLines={1}>{name}</Text>
+              {changed && <Icon name="swap-vertical" size={13} color={C.ink2} />}
+            </View>
+            <Text style={s.dayDate}>{dayLabel(r.day.date, { day: "numeric", month: "short" })}</Text>
+            {(["flood", "heat"] as const).map((h) => {
+              const l = r[h], p = chanceOf(l);
+              return (
+                <View key={h} style={{ gap: 2 }}>
+                  <View style={s.metaRow}>
+                    <Icon name={hazardIcon(h)} size={12} color={C.muted} />
+                    <Text style={s.dayPct}>{p != null ? pct(p) : "–"}</Text>
+                  </View>
+                  <RiskChip r={riskOf(l)} data={data} short lang={lang} />
+                </View>
+              );
+            })}
+            <Dots n={DOTS[r.day.confidence] ?? 1} />
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+// ---------------------------------------------------------------- overview
+
+function Overview({ data, cell, lang, busy, err, load, setCell, onReport }: Shared & {
+  setCell: (c: SavedCell) => void; onReport: () => void;
+}) {
   const [msg, setMsg] = useState("");
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
   const [alarms, setAlarms] = useState(true);
   const [picking, setPicking] = useState(false);
   const [mode, setMode] = useState<"push" | "local" | null>(null);
-
-  const load = useCallback(() => {
-    setBusy(true); setErr("");
-    refreshAndNotify()
-      .then((r) => r && setData(r.outlook))
-      .catch((e: Error) => setErr(offline(e)))
-      .finally(() => setBusy(false));
-  }, []);
+  const [sel, setSel] = useState(0);
   useEffect(() => {
-    settings.cell().then(setCell);
     settings.alarmsOn().then(setAlarms);
     syncPush().then(setMode);                          // refreshes the token, which can change
   }, []);
-  useEffect(load, [load, server, lang]);
 
   const choose = async (c: SavedCell) => {
     // Ask for notifications first: browsers only allow the prompt straight after a tap.
     const allowed = alarms ? await enableAlarms() : true;
     await settings.setCell(c);
-    setCell(c); setPicking(false);
+    setCell(c); setPicking(false); setSel(0);
     if (!allowed) setMsg(needsHomeScreen()
       ? "On iPhone, alarms work only from the home screen: tap Share, then Add to Home Screen, and open GROUND from there."
       : "Notifications are off for GROUND in your phone settings, so no alarms can be shown.");
@@ -198,7 +367,7 @@ function Outlook({ server, lang }: { server: string; lang: Language }) {
     const c = nearestCell(data.cells, pos.coords.latitude, pos.coords.longitude);
     if (!c) { setMsg("You seem to be outside Yaba–Bariga, the only area GROUND covers. Choose an area from the list."); setPicking(true); return; }
     setMsg("Area found. Your location stayed on this phone.");
-    await choose({ cellId: c.cellId, area: c.area ?? `area ${c.cellId.slice(-6, -3)}` });
+    await choose({ cellId: c.cellId, area: areaName(c) });
   };
 
   const toggleAlarms = async () => {
@@ -214,11 +383,14 @@ function Outlook({ server, lang }: { server: string; lang: Language }) {
   };
 
   const rows = data && cell ? forCell(data, cell.cellId) : [];
-  const first = rows[0];
+  const row = rows[Math.min(sel, rows.length - 1)];
   const t = strings(lang);
+  const lines = data && row ? summaryLines(lang, data, row) : null;
+  const sumRisk: Risk = row ? (riskRank(riskOf(row.flood)) >= riskRank(riskOf(row.heat)) ? riskOf(row.flood) : riskOf(row.heat)) : "unavailable";
   return (
     <ScrollView refreshControl={<RefreshControl refreshing={busy} onRefresh={load} />} contentContainerStyle={s.pad}>
       {err ? <Banner kind="error">{err}</Banner> : null}
+      <StaleAndNotice data={data} lang={lang} />
 
       <View style={s.hero}>
         <View style={s.heroTop}>
@@ -245,61 +417,40 @@ function Outlook({ server, lang }: { server: string; lang: Language }) {
       {picking && data && (
         <Card style={{ padding: 6, gap: 0 }}>
           {[...data.cells].sort((a, b) => (a.area ?? "~" + a.cellId).localeCompare(b.area ?? "~" + b.cellId)).map((c, i) => {
-            const area = c.area ?? `Area ${c.cellId.slice(-6, -3)}`;
             const on = cell?.cellId === c.cellId;
             return (
-              <Pressable key={c.cellId} onPress={() => choose({ cellId: c.cellId, area: c.area ?? `area ${c.cellId.slice(-6, -3)}` })}
+              <Pressable key={c.cellId} onPress={() => choose({ cellId: c.cellId, area: areaName(c) })}
                          style={({ pressed }) => [s.listRow, i > 0 && s.listRowLine, pressed && { backgroundColor: C.line2 }]}
                          accessibilityRole="button" accessibilityState={{ selected: on }}>
                 <Icon name={on ? "radio-button-on" : "radio-button-off"} size={18} color={on ? C.accent : C.muted} />
-                <Text style={s.listText}>{area}</Text>
+                <Text style={s.listText}>{areaName(c)}</Text>
               </Pressable>
             );
           })}
         </Card>
       )}
 
-      {cell && first && (
+      {cell && data && row && lines && (
         <>
-          <SectionTitle icon="moon-outline">
-            {first.day.confidence === "final" ? t.tomorrow : t.nextDay} · {dayLabel(first.day.windowStart, { weekday: "long", day: "numeric", month: "short" })}
-          </SectionTitle>
-          <View style={s.tiles}>
-            <Pill big l={first.flood} lang={lang} hazard="flood" />
-            <Pill big l={first.heat} lang={lang} hazard="heat" />
+          <View style={[u.card, s.summary, { borderLeftColor: RISK[sumRisk].bg }]}>
+            <Text style={s.kicker} accessibilityRole="header">{t.currentOutlook}</Text>
+            <Text style={s.small}>{t.forecastFor(`${dayName(lang, row.day.date)}, ${dayLabel(row.day.date, { day: "numeric", month: "long" })}`)}</Text>
+            <Text style={s.summaryTitle}>{lines[0]}</Text>
+            <Text style={s.message}>{lines[1]}</Text>
+            {(row.flood?.operatorWarning || row.heat?.operatorWarning) && (
+              <Banner kind="warn" icon="shield-checkmark">{t.operatorInForce}</Banner>
+            )}
+            <Text style={s.small}>{t.notMeasured}</Text>
           </View>
-        </>
-      )}
 
-      {cell && rows.length > 1 && (
-        <>
-          <SectionTitle icon="calendar-outline">{t.nextTwoWeeks}</SectionTitle>
-          <Card style={{ paddingVertical: 6, gap: 0 }}>
-            <View style={[s.dayRow, { paddingVertical: 8 }]}>
-              <Text style={[s.colHead, { flex: 1.25 }]}>{t.day}</Text>
-              <View style={s.colHeadBox}><Icon name="water" size={13} color={C.muted} /><Text style={s.colHead}>{hazardName(lang, "flood")}</Text></View>
-              <View style={s.colHeadBox}><Icon name="sunny" size={13} color={C.muted} /><Text style={s.colHead}>{hazardName(lang, "heat")}</Text></View>
-            </View>
-            {rows.slice(1).map((r) => {
-              const conf = CONFIDENCE[r.day.confidence] ?? { text: r.day.confidence, dots: 1 };
-              return (
-                <View key={r.day.date} style={[s.dayRow, s.dayLine]}>
-                  <View style={{ flex: 1.25, flexDirection: "row", gap: 10, alignItems: "center" }}>
-                    <View style={s.date}>
-                      <Text style={s.dateDow}>{dayLabel(r.day.windowStart, { weekday: "short" })}</Text>
-                      <Text style={s.dateNum}>{dayLabel(r.day.windowStart, { day: "numeric" })}</Text>
-                    </View>
-                    <View style={{ gap: 4 }}>
-                      <Dots n={conf.dots} />
-                      <Text style={s.confText}>{conf.text}</Text>
-                    </View>
-                  </View>
-                  <View style={{ flex: 1 }}><Pill l={r.flood} lang={lang} hazard="flood" /></View>
-                  <View style={{ flex: 1 }}><Pill l={r.heat} lang={lang} hazard="heat" /></View>
-                </View>
-              );
-            })}
-          </Card>
+          <RiskCard hazard="flood" l={row.flood} data={data} lang={lang} />
+          <RiskCard hazard="heat" l={row.heat} data={data} lang={lang} />
+
+          <SectionTitle icon="calendar-outline">{t.forecastDays}</SectionTitle>
+          <Text style={s.small}>{t.tapDay}</Text>
+          <DayStrip rows={rows} sel={Math.min(sel, rows.length - 1)} setSel={setSel} data={data} lang={lang} />
+
+          <Button kind="ghost" icon="megaphone-outline" label={t.reportFlooding} onPress={onReport} />
         </>
       )}
 
@@ -310,14 +461,13 @@ function Outlook({ server, lang }: { server: string; lang: Language }) {
               <Icon name={alarms ? "notifications" : "notifications-off"} size={20} color={alarms ? C.accent : C.muted} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={s.cardTitle} accessibilityRole="header">Alarms</Text>
-              <Text style={u.muted}>{alarms ? "On" : "Off"}</Text>
+              <Text style={s.cardTitle} accessibilityRole="header">{t.alarms}</Text>
+              <Text style={u.muted}>{alarms ? t.on : t.off}</Text>
             </View>
             <Switch value={alarms} onValueChange={toggleAlarms} trackColor={{ true: C.accent, false: "#cbd3df" }}
-                    thumbColor="#fff" accessibilityLabel="Alarms" />
+                    thumbColor="#fff" accessibilityLabel={t.alarms} />
           </View>
-          <Text style={u.muted}>The evening before a day at Yellow or above, and when a day in the next two weeks rises to
-            Yellow or above or comes back down.</Text>
+          <Text style={u.muted}>{t.alarmRule}</Text>
           {alarms && mode && (
             <Text style={s.small}>{mode === "push"
               ? "Sent by the GROUND server, even when the app is closed. The server keeps only an anonymous phone code, your area and your language."
@@ -328,30 +478,160 @@ function Outlook({ server, lang }: { server: string; lang: Language }) {
         </Card>
       )}
 
-      {cell && rows.length > 0 && (
-        <Card style={{ gap: 10 }}>
-          <Text style={s.cardTitle} accessibilityRole="header">Reading the outlook</Text>
-          <View style={s.legend}>
-            {(["none", "watch", "yellow", "amber", "red"] as const).map((l) => (
-              <View key={l} style={[s.legendChip, { backgroundColor: LEVEL[l].bg }]}>
-                <Text style={[s.legendText, { color: LEVEL[l].fg }]}>{levelName(lang, l)}</Text>
-              </View>
+      {cell && data && rows.length > 0 && <HowToRead data={data} lang={lang} />}
+      {!cell && data && <Button kind="ghost" icon="megaphone-outline" label={t.reportFlooding} onPress={onReport} />}
+      {data?.notice ? <Banner kind="info">{data.notice}</Banner> : null}
+    </ScrollView>
+  );
+}
+
+const range = (b: Band | undefined, r: Risk) => {
+  if (!b) return "–";
+  const P = (x: number) => `${Math.round(x * 100)}%`;
+  switch (r) {
+    case "none": return `< ${P(b.low)}`;
+    case "low": return `${P(b.low)}–${P(b.moderate)}`;
+    case "moderate": return `${P(b.moderate)}–${P(b.high)}`;
+    case "high": return `${P(b.high)}–${P(b.very_high)}`;
+    case "very_high": return `≥ ${P(b.very_high)}`;
+    default: return "–";
+  }
+};
+
+function HowToRead({ data, lang }: { data: OutlookData; lang: Language }) {
+  const t = strings(lang);
+  const th = data.risk?.thresholds;
+  return (
+    <Card style={{ gap: 10 }}>
+      <Text style={s.cardTitle} accessibilityRole="header">{t.howToRead}</Text>
+      <View style={[s.legendRow, { paddingBottom: 2 }]}>
+        <Text style={[s.colHead, { flex: 1.4 }]}>{t.status}</Text>
+        <Text style={[s.colHead, { flex: 1 }]}>{t.bandsFlood}</Text>
+        <Text style={[s.colHead, { flex: 1 }]}>{t.bandsHeat}</Text>
+      </View>
+      {[...RISKS, "unavailable" as Risk].map((r) => (
+        <View key={r} style={s.legendRow}>
+          <View style={{ flex: 1.4, gap: 2 }}>
+            <RiskChip r={r} data={data} lang={lang} />
+            <Text style={s.small}>{riskStatus(data, r)}</Text>
+          </View>
+          <Text style={[s.metaText, { flex: 1 }]}>{range(th?.flood, r)}</Text>
+          <Text style={[s.metaText, { flex: 1 }]}>{range(th?.heat, r)}</Text>
+        </View>
+      ))}
+      <Text style={s.small}>{t.readNote}</Text>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- map
+
+/** A schematic map: one circle per area at its real centre (longitude scaled by cos(latitude)), coloured and
+ *  labelled by category. No basemap or extra package; streets are not drawn. */
+function RiskMap({ data, cell, lang, busy, err, load }: Shared) {
+  const t = strings(lang);
+  const [hazard, setHazard] = useState<Hazard>("flood");
+  const [day, setDay] = useState(0);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [w, setW] = useState(0);
+  const placed = (data?.cells ?? []).filter((c) => c.lat != null && c.lon != null);
+  const skipped = (data?.cells.length ?? 0) - placed.length;
+  const d = data?.days[Math.min(day, (data?.days.length ?? 1) - 1)];
+  const levelOf = (id: string) => data?.levels.find((l) => l.cellId === id && l.hazard === hazard && l.date === d?.date);
+
+  let geo: { x: (lon: number) => number; y: (lat: number) => number; h: number; size: number } | null = null;
+  if (placed.length && w > 0) {
+    const lats = placed.map((c) => c.lat as number), lons = placed.map((c) => c.lon as number);
+    const lat0 = (Math.min(...lats) + Math.max(...lats)) / 2, k = Math.cos((lat0 * Math.PI) / 180);
+    const spanX = Math.max(1e-6, (Math.max(...lons) - Math.min(...lons)) * k), spanY = Math.max(1e-6, Math.max(...lats) - Math.min(...lats));
+    const ppd = Math.min((w - 48) / spanX, 420 / spanY);           // pixels per degree, height capped
+    const size = Math.max(18, Math.min(44, 0.0078 * ppd));          // about 0.85 km between hexagon centres
+    const pad = size / 2 + 4;
+    geo = {
+      x: (lon) => pad + (lon - Math.min(...lons)) * k * ppd,
+      y: (lat) => pad + (Math.max(...lats) - lat) * ppd,
+      h: spanY * ppd + 2 * pad, size,
+    };
+  }
+  const pc = picked ? data?.cells.find((c) => c.cellId === picked) : null;
+  const pl = pc ? levelOf(pc.cellId) : undefined;
+  return (
+    <ScrollView refreshControl={<RefreshControl refreshing={busy} onRefresh={load} />} contentContainerStyle={s.pad}>
+      {err ? <Banner kind="error">{err}</Banner> : null}
+      <StaleAndNotice data={data} lang={lang} />
+      {!data ? <Empty icon="map-outline" title={busy ? t.loading : t.noOutlook} /> : (
+        <>
+          <View style={s.segment}>
+            {(["flood", "heat"] as const).map((h) => (
+              <Pressable key={h} onPress={() => setHazard(h)} style={[s.segBtn, hazard === h && s.segOn]}
+                         accessibilityRole="button" accessibilityState={{ selected: hazard === h }}>
+                <Icon name={hazardIcon(h)} size={16} color={hazard === h ? "#fff" : C.ink2} />
+                <Text style={[s.segText, hazard === h && { color: "#fff" }]}>{t.hazardRisk[h]}</Text>
+              </Pressable>
             ))}
           </View>
-          <Text style={s.small}>Watch means possible but uncertain. Each day runs 1 pm to 1 pm (Lagos time). Arrows show a change
-            since the last outlook; a shield means an operator has checked and activated a warning. Days further ahead are
-            less certain, shown by the dots.</Text>
-        </Card>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            {data.days.map((x, i) => (
+              <Pressable key={x.date} onPress={() => setDay(i)} style={[s.dayChip, i === day && s.dayChipOn]}
+                         accessibilityRole="button" accessibilityState={{ selected: i === day }}>
+                <Text style={[s.dayChipText, i === day && { color: "#fff" }]}>
+                  {dayName(lang, x.date, "short")} {dayLabel(x.date, { day: "numeric" })}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+          <Card style={{ padding: 8 }}>
+            <Text style={s.cardTitle} accessibilityRole="header">{t.mapTitle} · {t.hazardRisk[hazard]}</Text>
+            <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ width: "100%", height: geo?.h ?? 200 }}>
+              {geo && placed.map((c) => {
+                const l = levelOf(c.cellId), r = riskOf(l), col = RISK[r], p = chanceOf(l);
+                const mine = cell?.cellId === c.cellId, on = picked === c.cellId;
+                return (
+                  <Pressable key={c.cellId} onPress={() => setPicked(c.cellId)}
+                             accessibilityRole="button"
+                             accessibilityLabel={`${cap(areaName(c))}: ${riskName(data, r)}${p != null ? `, ${pct(p)}` : ""}${mine ? `. ${t.yours}` : ""}`}
+                             style={[s.mapDot, {
+                               left: geo!.x(c.lon as number) - geo!.size / 2, top: geo!.y(c.lat as number) - geo!.size / 2,
+                               width: geo!.size, height: geo!.size, borderRadius: geo!.size / 2, backgroundColor: col.bg,
+                               borderColor: on ? C.accent : mine ? C.navy : "rgba(15,27,45,0.25)", borderWidth: on || mine ? 3 : 1,
+                             }]}>
+                    {geo!.size >= 26 && (
+                      <Text style={[s.mapDotText, { color: col.fg }]} numberOfLines={1}>{p != null ? pct(p) : "–"}</Text>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Card>
+          {pc && d && (
+            <Card>
+              <Text style={[s.cardTitle, { textTransform: "capitalize" }]}>{areaName(pc)}{cell?.cellId === pc.cellId ? ` · ${t.yours}` : ""}</Text>
+              <Text style={s.small}>{dayName(lang, d.date)}, {dayLabel(d.date, { day: "numeric", month: "long" })}</Text>
+              <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+                <RiskChip r={riskOf(pl)} data={data} lang={lang} />
+                <Text style={s.metaStrong}>{chanceOf(pl) != null ? t.chance(pct(chanceOf(pl) as number)) : t.noChance}</Text>
+              </View>
+              <Text style={s.metaText}>{t.desc[hazard][riskOf(pl)]}</Text>
+              <Text style={s.metaText}>{t.action[hazard][riskOf(pl)]}</Text>
+            </Card>
+          )}
+          <View style={s.legendWrap}>
+            {[...RISKS, "unavailable" as Risk].map((r) => <RiskChip key={r} r={r} data={data} lang={lang} />)}
+          </View>
+          <Text style={s.small}>{t.mapNote}</Text>
+          {skipped > 0 && <Text style={s.small}>{t.noLocation(skipped)}</Text>}
+        </>
       )}
-      {data?.dataNotice ? <Banner kind="warn" icon="alert-circle-outline">{data.dataNotice}</Banner> : null}
-      {data?.notice ? <Banner kind="info">{data.notice}</Banner> : null}
     </ScrollView>
   );
 }
 
 // ---------------------------------------------------------------- warnings
 
-function Warnings({ server, lang }: { server: string; lang: Language }) {
+/** Checked warnings first, then the automatic outlook's advisories for the saved area (Moderate or above). A day
+ *  already covered by a checked warning is not listed twice. */
+function Warnings({ data, cell, lang, server, onReport, load: reloadOutlook }: Shared & { server: string; onReport: () => void }) {
+  const t = strings(lang);
   const [rows, setRows] = useState<PublicWarning[] | null>(null);
   const [notice, setNotice] = useState("");
   const [err, setErr] = useState("");
@@ -365,38 +645,80 @@ function Warnings({ server, lang }: { server: string; lang: Language }) {
       .finally(() => setBusy(false));
   }, [server, lang]);
   useEffect(load, [load]);
+  const alertFrom = data?.risk?.alertFrom ?? "moderate";
+  const advisories = data && cell ? forCell(data, cell.cellId).flatMap((r) => [r.flood, r.heat])
+    .filter((l): l is OutlookLevel => !!l && !l.operatorWarning && riskRank(riskOf(l)) >= riskRank(alertFrom)) : [];
   return (
-    <ScrollView refreshControl={<RefreshControl refreshing={busy} onRefresh={load} />} contentContainerStyle={s.pad}>
+    <ScrollView refreshControl={<RefreshControl refreshing={busy} onRefresh={() => { load(); reloadOutlook(); }} />} contentContainerStyle={s.pad}>
       {err ? <Banner kind="error">{err}</Banner> : null}
-      {rows && rows.length === 0 && (
-        <Empty icon="shield-checkmark-outline" title="No active warnings">
-          No checked flood or heat warning is in force for the pilot area. Pull down to refresh.
-        </Empty>
-      )}
+      <StaleAndNotice data={data} lang={lang} />
+      <SectionTitle icon="shield-checkmark-outline">{t.checkedWarnings}</SectionTitle>
+      {rows && rows.length === 0 && <Empty icon="shield-checkmark-outline" title={t.noWarnings}>{t.noWarningsText}</Empty>}
       {rows?.map((w) => {
-        const col = SEVERITY[w.severity];
+        const r: Risk = w.risk ?? (w.severity === "red" ? "very_high" : "high");
+        const col = RISK[r];
         return (
           <View key={w.warningId} style={[u.card, { padding: 0, overflow: "hidden", gap: 0 }]}>
             <View style={[s.warnHead, { backgroundColor: col.bg }]}
-                  accessibilityLabel={`${w.severity} ${w.hazard} warning`}>
+                  accessibilityLabel={`${w.hazard === "flood" ? t.floodWarning : t.heatWarning}: ${riskName(data, r)}, ${riskStatus(data, r)}`}>
               <Icon name={hazardIcon(w.hazard)} size={22} color={col.fg} />
-              <Text style={[s.warnTitle, { color: col.fg }]}>{w.hazard === "flood" ? "Flood warning" : "Heat warning"}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={[s.warnTitle, { color: col.fg }]}>{w.hazard === "flood" ? t.floodWarning : t.heatWarning}</Text>
+                <Text style={[s.riskHazard, { color: col.fg }]}>{riskName(data, r)} · {riskStatus(data, r)}</Text>
+              </View>
               <Icon name="shield-checkmark" size={18} color={col.fg} />
             </View>
             <View style={{ padding: 16, gap: 8 }}>
-              <View style={s.metaRow}>
-                <Icon name="location-outline" size={15} color={C.muted} />
-                <Text style={s.metaText}>{w.area ?? "Part of Yaba–Bariga"}</Text>
+              <View style={s.metaRow}><Icon name="location-outline" size={15} color={C.muted} />
+                <Text style={[s.metaText, { textTransform: "capitalize" }]}>{w.area ?? "Part of Yaba–Bariga"}</Text></View>
+              <View style={s.metaRow}><Icon name="time-outline" size={15} color={C.muted} />
+                <Text style={s.metaText}>{t.until(lagosTime(w.expiresAt))}</Text></View>
+              <View style={s.metaRow}><Icon name="stats-chart-outline" size={15} color={C.muted} />
+                <Text style={s.metaText}>{w.probability != null ? t.chance(pct(w.probability)) : t.noChance}</Text></View>
+              <Text style={s.message}>{w.message ?? t.wordingPending}</Text>
+              <View style={s.actionBox}>
+                <Icon name="hand-left-outline" size={16} color={C.ink2} />
+                <Text style={[s.metaText, { flex: 1 }]}>{t.action[w.hazard][r]}</Text>
               </View>
-              <View style={s.metaRow}>
-                <Icon name="time-outline" size={15} color={C.muted} />
-                <Text style={s.metaText}>Until {lagosTime(w.expiresAt)}</Text>
-              </View>
-              <Text style={s.message}>{w.message ?? "The wording of this warning is still being checked by reviewers."}</Text>
+              <Text style={s.small}>{t.updatedAt(lagosTime(w.updatedAt ?? w.issuedAt))}</Text>
             </View>
           </View>
         );
       })}
+
+      <SectionTitle icon="calendar-outline">{t.advisories}</SectionTitle>
+      {!cell ? <Text style={u.muted}>{t.chooseForAdvisories}</Text>
+        : advisories.length === 0 ? (
+          <Card><Text style={u.muted}>{data ? t.noAdvisories(cell.area) : t.loading}</Text></Card>
+        ) : advisories.map((l) => {
+          const r = riskOf(l), col = RISK[r], p = chanceOf(l);
+          return (
+            <View key={`${l.hazard}|${l.date}`} style={[u.card, { padding: 0, overflow: "hidden", gap: 0 }]}>
+              <View style={[s.warnHead, { backgroundColor: col.bg }]}>
+                <Icon name={hazardIcon(l.hazard)} size={22} color={col.fg} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[s.warnTitle, { color: col.fg }]}>{t.hazardRisk[l.hazard]}: {riskName(data, r)}</Text>
+                  <Text style={[s.riskHazard, { color: col.fg }]}>{riskStatus(data, r)}</Text>
+                </View>
+              </View>
+              <View style={{ padding: 16, gap: 8 }}>
+                <View style={s.metaRow}><Icon name="location-outline" size={15} color={C.muted} />
+                  <Text style={[s.metaText, { textTransform: "capitalize" }]}>{cell.area}</Text></View>
+                <View style={s.metaRow}><Icon name="calendar-outline" size={15} color={C.muted} />
+                  <Text style={s.metaText}>{dayName(lang, l.date)}, {dayLabel(l.date, { day: "numeric", month: "long" })} · 1 pm–1 pm</Text></View>
+                <View style={s.metaRow}><Icon name="stats-chart-outline" size={15} color={C.muted} />
+                  <Text style={s.metaText}>{p != null ? t.chance(pct(p)) : t.noChance} · {t.conf[l.confidence] ?? l.confidence}</Text></View>
+                <Text style={s.message}>{t.desc[l.hazard][r]}</Text>
+                <View style={s.actionBox}>
+                  <Icon name="hand-left-outline" size={16} color={C.ink2} />
+                  <Text style={[s.metaText, { flex: 1 }]}>{t.action[l.hazard][r]}</Text>
+                </View>
+                <Text style={s.small}>{t.fromOutlook(lagosTime(data?.issuedAt ?? null))}</Text>
+              </View>
+            </View>
+          );
+        })}
+      <Button kind="ghost" icon="megaphone-outline" label={t.reportFlooding} onPress={onReport} />
       {notice ? <Banner kind="info">{notice}</Banner> : null}
     </ScrollView>
   );
@@ -707,6 +1029,39 @@ const s = StyleSheet.create({
   composer: { flexDirection: "row", alignItems: "flex-end", gap: 8, padding: 10, backgroundColor: "#fff", borderTopWidth: 1, borderTopColor: C.line },
   composerInput: { flex: 1, maxHeight: 110, minHeight: 44, backgroundColor: C.bg, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 11, fontSize: 16, color: C.ink },
   send: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
+
+  place: { color: "#c4d0e3", fontSize: 12.5, marginTop: 1, textTransform: "capitalize" },
+  backBar: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingVertical: 12, minHeight: 48,
+             backgroundColor: "#fff", borderBottomWidth: 1, borderBottomColor: C.line },
+  backText: { color: C.accent, fontSize: 15, fontWeight: "700" },
+  chip: { borderRadius: 8, paddingVertical: 4, paddingHorizontal: 8, alignSelf: "flex-start", maxWidth: "100%" },
+  chipText: { fontSize: 12.5, fontWeight: "700" },
+  summary: { borderLeftWidth: 6, gap: 6 },
+  kicker: { fontSize: 12.5, fontWeight: "800", color: C.ink2, letterSpacing: 1, textTransform: "uppercase" },
+  summaryTitle: { fontSize: 20, fontWeight: "800", color: C.ink, lineHeight: 26 },
+  riskHead: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12, paddingHorizontal: 14 },
+  riskHazard: { fontSize: 12.5, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5, opacity: 0.9 },
+  riskName: { fontSize: 21, fontWeight: "800", flexShrink: 1 },
+  riskPct: { fontSize: 20, fontWeight: "800" },
+  metaStrong: { fontSize: 15, fontWeight: "700", color: C.ink },
+  actionBox: { flexDirection: "row", gap: 8, alignItems: "flex-start", backgroundColor: C.bg, borderRadius: 10, padding: 10 },
+  dayCard: { width: 108, backgroundColor: "#fff", borderRadius: 14, borderWidth: 1, borderColor: C.line, padding: 9, gap: 6 },
+  dayCardOn: { borderColor: C.accent, borderWidth: 2, backgroundColor: "#f7faff" },
+  dayName: { fontSize: 13.5, fontWeight: "800", color: C.ink, flexShrink: 1 },
+  dayDate: { fontSize: 12, color: C.muted, marginTop: -4 },
+  dayPct: { fontSize: 12.5, fontWeight: "700", color: C.ink2 },
+  legendRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  legendWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  segment: { flexDirection: "row", gap: 8 },
+  segBtn: { flex: 1, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", minHeight: 44, borderRadius: 12,
+            borderWidth: 1, borderColor: C.line, backgroundColor: "#fff", paddingHorizontal: 8 },
+  segOn: { backgroundColor: C.navy, borderColor: C.navy },
+  segText: { fontSize: 14, fontWeight: "700", color: C.ink2, flexShrink: 1 },
+  dayChip: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: C.line, backgroundColor: "#fff", minHeight: 40, justifyContent: "center" },
+  dayChipOn: { backgroundColor: C.accent, borderColor: C.accent },
+  dayChipText: { fontSize: 13, fontWeight: "700", color: C.ink2 },
+  mapDot: { position: "absolute", alignItems: "center", justifyContent: "center" },
+  mapDotText: { fontSize: 10, fontWeight: "800" },
 
   tabs: { flexDirection: "row", backgroundColor: "#fff", borderTopWidth: 1, borderTopColor: C.line, paddingTop: 6, paddingBottom: Platform.OS === "ios" ? 0 : 6 },
   tab: { flex: 1, alignItems: "center", gap: 2, minHeight: 52 },

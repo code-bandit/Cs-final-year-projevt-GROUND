@@ -33,6 +33,9 @@ public static class PublicEndpoints
                 {
                     w.WarningId, w.CellId, Area = cells.GetValueOrDefault(w.CellId), w.Hazard, w.Severity,
                     w.IssuedAt, w.ExpiresAt, Message = text,
+                    // D-043: the prediction behind the warning, in the same categories as the outlook
+                    w.Probability, Risk = RiskBands.Current.ForAlarm(w.Hazard, w.Probability, w.Severity, operatorWarning: true),
+                    w.UpdatedAt,
                     MessageStatus = text is null ? "awaiting approved wording" : "approved",
                 });
             }
