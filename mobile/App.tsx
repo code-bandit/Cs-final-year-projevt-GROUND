@@ -8,6 +8,7 @@ import {
 import { enableAlarms, refreshAndNotify, SavedCell, settings, syncPush } from "./src/alerts";
 import { AdvisorAnswer, api, DEFAULT_API, Language, lagosTime, PublicWarning } from "./src/api";
 import { needsHomeScreen } from "./src/webpush";
+import { strings } from "./src/strings";
 import { forCell, hazardName, Hazard, levelName, nearestCell, Outlook as OutlookData, OutlookLevel, rank } from "./src/outlook";
 import { Banner, Button, C, Card, Empty, hazardIcon, Icon, IconName, LEVEL, SectionTitle, SEVERITY, u } from "./src/ui";
 
@@ -16,12 +17,12 @@ type Tab = "outlook" | "warnings" | "report" | "ask" | "about";
 const LANGS: { code: Language; label: string }[] = [
   { code: "en", label: "English" }, { code: "pcm", label: "Pidgin" }, { code: "yo", label: "Yorùbá" },
 ];
-const TABS: { id: Tab; label: string; icon: IconName; iconOn: IconName }[] = [
-  { id: "outlook", label: "Outlook", icon: "calendar-outline", iconOn: "calendar" },
-  { id: "warnings", label: "Warnings", icon: "notifications-outline", iconOn: "notifications" },
-  { id: "report", label: "Report", icon: "megaphone-outline", iconOn: "megaphone" },
-  { id: "ask", label: "Ask", icon: "chatbubbles-outline", iconOn: "chatbubbles" },
-  { id: "about", label: "About", icon: "information-circle-outline", iconOn: "information-circle" },
+const TABS: { id: Tab; label: "tabOutlook" | "tabWarnings" | "tabReport" | "tabAsk" | "tabAbout"; icon: IconName; iconOn: IconName }[] = [
+  { id: "outlook", label: "tabOutlook", icon: "calendar-outline", iconOn: "calendar" },
+  { id: "warnings", label: "tabWarnings", icon: "notifications-outline", iconOn: "notifications" },
+  { id: "report", label: "tabReport", icon: "megaphone-outline", iconOn: "megaphone" },
+  { id: "ask", label: "tabAsk", icon: "chatbubbles-outline", iconOn: "chatbubbles" },
+  { id: "about", label: "tabAbout", icon: "information-circle-outline", iconOn: "information-circle" },
 ];
 const CONFIDENCE: Record<string, { text: string; dots: number }> = {
   final: { text: "Final", dots: 4 }, medium: { text: "Likely", dots: 3 },
@@ -37,8 +38,8 @@ const SUGGEST: Record<Language, string[]> = {
        "Is it safe to walk through flood water?", "What should I do in a heatwave?"],
   pcm: ["Wetin be the flood risk for my area this week?", "Compare flood risk for Akoka and Yaba", "Wetin chance and confidence mean?",
         "E safe make I waka inside flood water?", "Wetin I go do when heat too much?"],
-  yo: ["What is the flood risk in my area this week?", "Compare flood risk in Akoka and Yaba", "What do chance and confidence mean?",
-       "Is it safe to walk through flood water?", "What should I do in a heatwave?"],
+  yo: ["Kí ni ewu ìkún omi ní agbègbè mi lọ́sẹ̀ yìí?", "Ṣe àfiwé ewu ìkún omi ní Akoka àti Yaba", "Kí ni àǹfààní àti ìdánilójú túmọ̀ sí?",
+       "Ṣé ó dáa láti rìn nínú omi ìkún?", "Kí ni kí n ṣe nígbà tí ooru bá pọ̀ jù?"],
 };
 const offline = (e: Error) => `Can't reach the GROUND server (${e.message}). Check your connection, or the address under About.`;
 const dayLabel = (iso: string, opts: Intl.DateTimeFormatOptions) =>
@@ -63,7 +64,7 @@ export default function App() {
           <Image source={require("./assets/logo.png")} style={s.logo} accessibilityIgnoresInvertColors />
           <View style={{ flex: 1 }}>
             <Text style={s.title}>GROUND</Text>
-            <Text style={s.subtitle}>Flood and heat outlook · Yaba–Bariga</Text>
+            <Text style={s.subtitle}>{strings(lang).subtitle}</Text>
           </View>
           <LangPicker lang={lang} setLang={setLang} />
         </View>
@@ -71,7 +72,7 @@ export default function App() {
       <View style={s.body}>
         {tab === "outlook" && <Outlook server={server} lang={lang} />}
         {tab === "warnings" && <Warnings server={server} lang={lang} />}
-        {tab === "report" && <Report server={server} />}
+        {tab === "report" && <Report server={server} lang={lang} />}
         {tab === "ask" && <Ask server={server} lang={lang} />}
         {tab === "about" && <About server={server} setServer={setServer} />}
       </View>
@@ -83,7 +84,7 @@ export default function App() {
               <View style={[s.tabPill, on && s.tabPillOn]}>
                 <Icon name={on ? t.iconOn : t.icon} size={22} color={on ? C.accent : C.muted} />
               </View>
-              <Text style={[s.tabText, on && s.tabTextOn]}>{t.label}</Text>
+              <Text style={[s.tabText, on && s.tabTextOn]} numberOfLines={1}>{strings(lang)[t.label]}</Text>
             </Pressable>
           );
         })}
@@ -214,6 +215,7 @@ function Outlook({ server, lang }: { server: string; lang: Language }) {
 
   const rows = data && cell ? forCell(data, cell.cellId) : [];
   const first = rows[0];
+  const t = strings(lang);
   return (
     <ScrollView refreshControl={<RefreshControl refreshing={busy} onRefresh={load} />} contentContainerStyle={s.pad}>
       {err ? <Banner kind="error">{err}</Banner> : null}
@@ -222,20 +224,19 @@ function Outlook({ server, lang }: { server: string; lang: Language }) {
         <View style={s.heroTop}>
           <View style={s.heroIcon}><Icon name="location" size={20} color={C.teal} /></View>
           <View style={{ flex: 1 }}>
-            <Text style={s.heroLabel}>{cell ? "Your area" : "Welcome"}</Text>
-            <Text style={[s.heroArea, !cell && s.heroAreaPlain]} numberOfLines={2}>{cell ? cell.area : "Find your area to see its outlook"}</Text>
+            <Text style={s.heroLabel}>{cell ? t.yourArea : t.welcome}</Text>
+            <Text style={[s.heroArea, !cell && s.heroAreaPlain]} numberOfLines={2}>{cell ? cell.area : t.findPrompt}</Text>
           </View>
         </View>
         <Text style={s.heroMeta}>
-          {data?.issuedAt ? `Updated ${lagosTime(data.issuedAt)} · a new outlook comes every evening`
-                          : busy ? "Loading the outlook…" : "No outlook has been published yet."}
+          {data?.issuedAt ? t.updated(lagosTime(data.issuedAt)) : busy ? t.loading : t.noOutlook}
         </Text>
         <View style={s.heroBtns}>
           <View style={{ flex: 1 }}>
-            <Button kind="teal" icon="navigate" label={cell ? "Locate me" : "Find my area"} onPress={locate} disabled={!data} />
+            <Button kind="teal" icon="navigate" label={cell ? t.locateMe : t.findMyArea} onPress={locate} disabled={!data} />
           </View>
           <View style={{ flex: 1 }}>
-            <Button kind="light" icon="list" label={picking ? "Hide list" : "Choose"} onPress={() => setPicking(!picking)} disabled={!data} />
+            <Button kind="light" icon="list" label={picking ? t.hideList : t.choose} onPress={() => setPicking(!picking)} disabled={!data} />
           </View>
         </View>
         {msg ? <Text style={s.heroMsg}>{msg}</Text> : null}
@@ -261,7 +262,7 @@ function Outlook({ server, lang }: { server: string; lang: Language }) {
       {cell && first && (
         <>
           <SectionTitle icon="moon-outline">
-            {first.day.confidence === "final" ? "Tomorrow" : "Next day"} · {dayLabel(first.day.windowStart, { weekday: "long", day: "numeric", month: "short" })}
+            {first.day.confidence === "final" ? t.tomorrow : t.nextDay} · {dayLabel(first.day.windowStart, { weekday: "long", day: "numeric", month: "short" })}
           </SectionTitle>
           <View style={s.tiles}>
             <Pill big l={first.flood} lang={lang} hazard="flood" />
@@ -272,10 +273,10 @@ function Outlook({ server, lang }: { server: string; lang: Language }) {
 
       {cell && rows.length > 1 && (
         <>
-          <SectionTitle icon="calendar-outline">Next two weeks</SectionTitle>
+          <SectionTitle icon="calendar-outline">{t.nextTwoWeeks}</SectionTitle>
           <Card style={{ paddingVertical: 6, gap: 0 }}>
             <View style={[s.dayRow, { paddingVertical: 8 }]}>
-              <Text style={[s.colHead, { flex: 1.25 }]}>Day</Text>
+              <Text style={[s.colHead, { flex: 1.25 }]}>{t.day}</Text>
               <View style={s.colHeadBox}><Icon name="water" size={13} color={C.muted} /><Text style={s.colHead}>{hazardName(lang, "flood")}</Text></View>
               <View style={s.colHeadBox}><Icon name="sunny" size={13} color={C.muted} /><Text style={s.colHead}>{hazardName(lang, "heat")}</Text></View>
             </View>
@@ -309,7 +310,7 @@ function Outlook({ server, lang }: { server: string; lang: Language }) {
               <Icon name={alarms ? "notifications" : "notifications-off"} size={20} color={alarms ? C.accent : C.muted} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={s.cardTitle}>Alarms</Text>
+              <Text style={s.cardTitle} accessibilityRole="header">Alarms</Text>
               <Text style={u.muted}>{alarms ? "On" : "Off"}</Text>
             </View>
             <Switch value={alarms} onValueChange={toggleAlarms} trackColor={{ true: C.accent, false: "#cbd3df" }}
@@ -329,7 +330,7 @@ function Outlook({ server, lang }: { server: string; lang: Language }) {
 
       {cell && rows.length > 0 && (
         <Card style={{ gap: 10 }}>
-          <Text style={s.cardTitle}>Reading the outlook</Text>
+          <Text style={s.cardTitle} accessibilityRole="header">Reading the outlook</Text>
           <View style={s.legend}>
             {(["none", "watch", "yellow", "amber", "red"] as const).map((l) => (
               <View key={l} style={[s.legendChip, { backgroundColor: LEVEL[l].bg }]}>
@@ -408,14 +409,15 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
     <Card style={{ gap: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
         <View style={s.stepNum}><Text style={s.stepNumText}>{n}</Text></View>
-        <Text style={s.cardTitle}>{title}</Text>
+        <Text style={s.cardTitle} accessibilityRole="header">{title}</Text>
       </View>
       {children}
     </Card>
   );
 }
 
-function Report({ server }: { server: string }) {
+function Report({ server, lang }: { server: string; lang: Language }) {
+  const t = strings(lang);
   const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
   const [locMsg, setLocMsg] = useState("");
   const [severity, setSeverity] = useState<1 | 2 | 3 | null>(null);
@@ -447,14 +449,14 @@ function Report({ server }: { server: string }) {
   return (
     <ScrollView contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
       <Banner kind="danger">This does not call emergency services. In an emergency call 112 or 767.</Banner>
-      <Step n={1} title="Where is the flooding?">
+      <Step n={1} title={t.whereFlood}>
         <Button kind={coords ? "ghost" : "primary"} icon={coords ? "checkmark-circle" : "navigate"}
                 label={coords ? "Location found · update" : "Use my location"} onPress={locate} />
         {locMsg ? <Text style={u.muted}>{locMsg}</Text> : null}
         <TextInput style={s.input} placeholder="Street or landmark (e.g. Herbert Macaulay Way by Yaba bus stop)"
                    placeholderTextColor="#98a2b3" value={place} onChangeText={setPlace} maxLength={120} />
       </Step>
-      <Step n={2} title="How bad is it?">
+      <Step n={2} title={t.howBad}>
         {DEPTH.map((d) => {
           const on = severity === d.value;
           const col = SEVERITY[d.colour];
@@ -472,11 +474,11 @@ function Report({ server }: { server: string }) {
           );
         })}
       </Step>
-      <Step n={3} title="Anything else? (optional)">
+      <Step n={3} title={t.anythingElse}>
         <TextInput style={[s.input, { height: 90 }]} multiline maxLength={500} value={desc} onChangeText={setDesc}
                    placeholderTextColor="#98a2b3" placeholder="What you see. Please don't include names or phone numbers." />
       </Step>
-      <Button icon="send" label="Send report" onPress={send} disabled={!coords || !severity} busy={busy} />
+      <Button icon="send" label={t.sendReport} onPress={send} disabled={!coords || !severity} busy={busy} />
       {!coords && <Text style={[u.muted, { textAlign: "center" }]}>Your location is needed to send a report.</Text>}
       {result ? <Banner kind={result.ok ? "ok" : "error"}>{result.text}</Banner> : null}
     </ScrollView>
@@ -562,7 +564,7 @@ function Ask({ server, lang }: { server: string; lang: Language }) {
       </ScrollView>
       <View style={s.composer}>
         <TextInput style={s.composerInput} multiline maxLength={500} value={q} onChangeText={setQ}
-                   placeholderTextColor="#98a2b3" placeholder="Type your question…" onSubmitEditing={() => ask()} />
+                   placeholderTextColor="#98a2b3" placeholder={strings(lang).typeQuestion} onSubmitEditing={() => ask()} />
         <Pressable onPress={() => ask()} disabled={busy || !q.trim()} accessibilityRole="button" accessibilityLabel="Ask"
                    style={[s.send, (busy || !q.trim()) && { opacity: 0.4 }]}>
           <Icon name="arrow-up" size={22} color="#fff" />
@@ -583,7 +585,7 @@ function About({ server, setServer }: { server: string; setServer: (v: string) =
         <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
           <Image source={require("./assets/logo.png")} style={{ width: 44, height: 44 }} />
           <View style={{ flex: 1 }}>
-            <Text style={s.cardTitle}>About GROUND</Text>
+            <Text style={s.cardTitle} accessibilityRole="header">About GROUND</Text>
             <Text style={s.small}>Redeemer's University · research project</Text>
           </View>
         </View>
@@ -599,7 +601,7 @@ function About({ server, setServer }: { server: string; setServer: (v: string) =
       <Card>
         <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
           <Icon name="lock-closed" size={18} color={C.ok} />
-          <Text style={s.cardTitle}>Privacy</Text>
+          <Text style={s.cardTitle} accessibilityRole="header">Privacy</Text>
         </View>
         <Text style={u.muted}>
           No account, name or phone number is asked for. To find your area the app uses your location on this phone only:
@@ -612,7 +614,7 @@ function About({ server, setServer }: { server: string; setServer: (v: string) =
       <Card>
         <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
           <Icon name="server-outline" size={18} color={C.ink2} />
-          <Text style={s.cardTitle}>Server (testers)</Text>
+          <Text style={s.cardTitle} accessibilityRole="header">Server (testers)</Text>
         </View>
         <TextInput style={s.input} value={draft} onChangeText={(v) => { setDraft(v); setSaved(false); }} autoCapitalize="none"
                    autoCorrect={false} placeholder="https://…/api" placeholderTextColor="#98a2b3" />

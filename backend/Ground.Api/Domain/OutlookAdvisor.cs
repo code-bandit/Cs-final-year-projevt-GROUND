@@ -24,10 +24,36 @@ public static class OutlookAdvisor
     static readonly HashSet<string> HeatWords = ["heat", "hot", "heatwave", "temperature", "ooru", "sun", "gbona", "warm"];
     static readonly HashSet<string> OutlookWords = ["risk", "outlook", "forecast", "tomorrow", "today", "tonight", "week", "weekend",
         "days", "likely", "chance", "probability", "percent", "confidence", "compare", "predict", "prediction", "expected", "ola",
-        "ose", "next", "christmas", "level", "levels"];
+        "ose", "lose", "ewu", "next", "christmas", "level", "levels"];
     static readonly HashSet<string> FollowUp = ["and", "about", "then", "there", "monday", "tuesday", "wednesday", "thursday",
         "friday", "saturday", "sunday"];
-    static readonly HashSet<string> WhyWords = ["why", "reason", "reasons", "because", "cause", "wetin", "kilode", "idi"];
+    static readonly HashSet<string> WhyWords = ["why", "reason", "reasons", "because", "cause", "caused", "causes", "causing",
+        "factor", "factors", "contributed", "contributing", "drivers", "driving", "wetin", "kilode", "idi"];
+    static readonly HashSet<string> IssueWords = ["generated", "issued", "updated", "made", "published", "produced", "created",
+        "released", "run", "computed", "calculated"];
+    static readonly HashSet<string> ChanceWords = ["probability", "chance", "percent", "confidence", "sure", "band", "certainty",
+        "anfaani", "idaniloju"];
+    /// <summary>Words that mean someone may be in danger now: safety advice wins even over an outlook question.</summary>
+    static readonly HashSet<string> EmergencyWords = ["trapped", "help", "emergency", "drowning", "drown", "inside", "entering",
+        "entered", "enter", "collapsed", "faint", "fainted", "unconscious", "dizzy", "shock", "electrocuted", "wire", "wires",
+        "cable", "cables", "sparking", "ambulance", "rescue", "urgent", "dying"];
+    // QA D-06: things the advisor cannot know. It says so instead of answering with the outlook.
+    static readonly HashSet<string> SocialWords = ["post", "posts", "posted", "posting", "tweet", "tweets", "tweeted", "twitter",
+        "threads", "instagram", "facebook", "whatsapp", "tiktok", "social", "trending"];
+    static readonly HashSet<string> CasualtyWords = ["died", "dead", "deaths", "death", "casualties", "casualty", "killed",
+        "injured", "displaced", "victims", "affected", "homeless"];
+    static readonly HashSet<string> RoadWords = ["road", "roads", "street", "streets", "bridge", "bridges", "junction", "expressway"];
+    static readonly HashSet<string> NowWords = ["which", "currently", "now", "list", "right", "live", "presently", "at", "moment"];
+    /// <summary>QA D-05: known places outside the Yaba–Bariga pilot, so the advisor says "not covered" instead of guessing.</summary>
+    static readonly string[] OutsidePilot = ["Victoria Island", "Lagos Island", "Port Harcourt", "Ikeja", "Lekki", "Ikoyi",
+        "Surulere", "Ikorodu", "Ajah", "Apapa", "Oshodi", "Agege", "Festac", "Mushin", "Gbagada", "Maryland", "Ketu", "Isolo",
+        "Ojo", "Alimosho", "Epe", "Badagry", "Ojota", "Ogba", "Magodo", "Ikotun", "Egbeda", "Ogudu", "Anthony", "Palmgrove",
+        "Abuja", "Ibadan", "Kano", "Abeokuta", "Ota"];
+    /// <summary>QA D-04: phrases asking what to do. They go to the reviewed safety answers, not the outlook.</summary>
+    static readonly string[] AdviceCues = [" precaution", " prepare ", " prepared ", " preparation", " what should i do ",
+        " what can i do ", " what do i do ", " what should we do ", " how can i stay safe ", " how do i stay safe ",
+        " stay safe ", " keep safe ", " protect myself ", " protect my ", " safety tips ", " wetin i go do ", " wetin i fit do ",
+        " wetin make i do ", " wetin we go do ", " ki ni mo le se ", " kini mo le se ", " ki ni ki n se ", " kini ki n se "];
     static readonly HashSet<string> ConceptWords = ["mean", "meaning", "means", "difference", "explain", "understand", "tumo"];
     /// <summary>Intents where safety advice must win even if an area is named (someone may be in danger now).</summary>
     static readonly HashSet<string> Urgent = ["flood_home", "heat_stroke", "electricity", "emergency_contacts"];
@@ -75,6 +101,54 @@ public static class OutlookAdvisor
         return found.OrderBy(f => f.At).Select(f => f.A).ToList();
     }
 
+    /// <summary>
+    /// QA D-04: "what precautions should I take?", "what should I do when my area has a high flood risk?" get the reviewed
+    /// safety answer (flood: before_rain, heat: heat_safe), unless the intent model is already sure of a safety intent.
+    /// Null when the question is not asking what to do.
+    /// </summary>
+    public static string? AdviceIntent(string question, IntentMatch? match)
+    {
+        var q = Norm(question);
+        if (!AdviceCues.Any(c => q.Contains(c, StringComparison.Ordinal)))
+            return null;
+        if (match is { Confident: true } && (Urgent.Contains(match.Intent)
+            || match.Intent is "flood_moving" or "heat_exhaustion" or "after_flood" or "heat_at_risk" or "heat_danger"
+                or "before_rain" or "heat_safe" or "report_flood"))
+            return match.Intent;
+        return Hazards(question) is ["heat"] ? "heat_safe" : "before_rain";
+    }
+
+    /// <summary>A known Lagos (or Nigerian) place outside the pilot named in the text, if any.</summary>
+    public static string? OutsidePlace(string text)
+    {
+        var q = Norm(text);
+        return OutsidePilot.FirstOrDefault(p => q.Contains(Norm(p), StringComparison.Ordinal));
+    }
+
+    static readonly string[] Months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+    /// <summary>A calendar date named in the question ("15 March 2027", "March 15", "2026-12-29"), or null.</summary>
+    public static DateOnly? AskedDate(string question, DateOnly reference)
+    {
+        var q = IntentModel.Normalise(question);
+        int? y = null, m = null, d = null;
+        var mo = @"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*";
+        if (Regex.Match(q, @"\b(\d{4}) (\d{1,2}) (\d{1,2})\b") is { Success: true } iso)
+            (y, m, d) = (int.Parse(iso.Groups[1].Value), int.Parse(iso.Groups[2].Value), int.Parse(iso.Groups[3].Value));
+        else if (Regex.Match(q, @"\b(\d{1,2})(?:st|nd|rd|th)? (?:of )?" + mo + @"(?: (\d{4}))?\b") is { Success: true } a)
+            (d, m, y) = (int.Parse(a.Groups[1].Value), Array.IndexOf(Months, a.Groups[2].Value) + 1,
+                         a.Groups[3].Success ? int.Parse(a.Groups[3].Value) : null);
+        else if (Regex.Match(q, @"\b" + mo + @" (\d{1,2})(?:st|nd|rd|th)?(?: (\d{4}))?\b") is { Success: true } b)
+            (m, d, y) = (Array.IndexOf(Months, b.Groups[1].Value) + 1, int.Parse(b.Groups[2].Value),
+                         b.Groups[3].Success ? int.Parse(b.Groups[3].Value) : null);
+        if (m is null || d is null || m < 1 || m > 12 || d < 1 || d > DateTime.DaysInMonth(y ?? reference.Year, m.Value))
+            return null;
+        var date = new DateOnly(y ?? reference.Year, m.Value, d.Value);
+        if (y is null && date < reference.AddDays(-60))
+            date = date.AddYears(1);                           // "5 January" asked in late December means next year
+        return date;
+    }
+
     public static List<string> Hazards(string text)
     {
         var t = Tokens(text);
@@ -86,14 +160,45 @@ public static class OutlookAdvisor
     public static async Task<AdvisorAnswer?> TryAnswer(GroundDb db, TimeProvider clock, string question, string lang,
                                                       AdvisorRequest req, IntentMatch? match, CancellationToken ct)
     {
-        if (match is { Confident: true } && Urgent.Contains(match.Intent))
-            return null;
         var tokens = Tokens(question);
+        // Safety first when someone may be in danger; a plain outlook question with a confused intent guess
+        // ("flood risk in Ikeja" read as electricity) still gets the outlook path (QA D-05).
+        if (match is { Confident: true } && Urgent.Contains(match.Intent)
+            && (tokens.Overlaps(EmergencyWords) || !tokens.Overlaps(OutlookWords) && !tokens.Overlaps(FloodWords) && !tokens.Overlaps(HeatWords)))
+            return null;
         var outlook = await new OutlookService(db, clock).Latest(lang, ct);
         var areas = FindAreas(question, outlook.Cells);
-        var concept = tokens.Overlaps(["probability", "chance", "percent", "confidence", "sure"]) && tokens.Overlaps(ConceptWords);
+        var x = X[lang];
+
+        // QA D-06: questions it cannot answer from the outlook. Say so plainly.
+        if (tokens.Overlaps(SocialWords))
+            return Make(x.NoSocial, lang, outlook, null, null, "no_social_data");
+        if (tokens.Overlaps(CasualtyWords) || Norm(question).Contains(" how many people ") || Norm(question).Contains(" number of people "))
+            return Make(x.NoCasualties, lang, outlook, null, null, "no_casualty_data");
+        if (tokens.Overlaps(RoadWords) && tokens.Overlaps(NowWords))
+            return Make(x.NoRoads(areas.Count > 0 ? areas[0].Label : null), lang, outlook, null, null, "no_road_data");
+        // QA D-05: a place outside the pilot.
+        if (areas.Count == 0 && OutsidePlace(question) is { } outside)
+        {
+            var places = outlook.Cells.Where(c => c.Area is not null).Select(c => BasePlace(c.Area!)).Distinct().Take(10);
+            return Make(x.Outside(outside, string.Join(", ", places)), lang, outlook, null, null, "outside_pilot");
+        }
+        // QA D-04: "when was this prediction generated?"
+        if (tokens.Contains("when") && tokens.Overlaps(IssueWords) || Norm(question).Contains(" what time ") && tokens.Overlaps(IssueWords))
+        {
+            if (outlook.IssuedAt is not { } at)
+                return Make(T[lang].NoOutlook, lang, outlook, null, null);
+            var iss = await db.OutlookIssues.OrderByDescending(i => i.IssuedAt).FirstOrDefaultAsync(ct);
+            var v = iss is null ? "" : string.Join(", ", JsonSerializer.Deserialize<Dictionary<string, string>>(iss.ModelVersions)!.Values.Distinct());
+            var txt = x.IssueTime(at.ToOffset(TimeSpan.FromHours(1)).ToString("d MMM yyyy HH:mm", CultureInfo.InvariantCulture), v);
+            if (clock.GetUtcNow() - at > Stale) txt += "\n" + T[lang].Old;
+            if (outlook.DataNotice is { } dn) txt += "\n" + dn;
+            return Make(txt, lang, outlook, null, null, "issue_time");
+        }
+        var concept = tokens.Overlaps(ChanceWords) && (tokens.Overlaps(ConceptWords)
+                      || tokens.Contains("what") && tokens.Count <= 7 && !tokens.Overlaps(FloodWords) && !tokens.Overlaps(HeatWords));
         if (concept && areas.Count == 0)
-            return Make(T[lang].Concept, lang, outlook, null, null);
+            return Make(T[lang].Concept, lang, outlook, null, null, "concept");
         // Advice questions the intent model is sure about ("what does Amber mean?", "how do you estimate risk?") stay
         // with the reviewed answers unless an area is named.
         var advice = match is { Confident: true } && Advice.Contains(match.Intent);
@@ -123,6 +228,12 @@ public static class OutlookAdvisor
 
         var hazards = Hazards(question);
         var now = clock.GetUtcNow();
+        // QA D-06: a named date outside the outlook gets "the outlook only covers …", never another day's numbers.
+        var dates = outlook.Levels.Select(l => l.Date).Distinct().Order().ToList();
+        DateOnly? asked = DateOnly.TryParse(dates[0], CultureInfo.InvariantCulture, out var d0) ? AskedDate(question, d0) : null;
+        if (asked is { } ad && !dates.Contains(ad.ToString("yyyy-MM-dd")))
+            return Make(x.OutOfRange(ad.ToString("ddd d MMM yyyy", CultureInfo.GetCultureInfo("en-GB")), Date(dates[0]), Date(dates[^1])),
+                        lang, outlook, areas.Count == 1 ? areas[0].Label : null, null, "out_of_range");
         var issue = await db.OutlookIssues.OrderByDescending(i => i.IssuedAt).FirstOrDefaultAsync(ct);
         var versions = issue is null ? "" : string.Join(", ", JsonSerializer.Deserialize<Dictionary<string, string>>(issue.ModelVersions)!
             .Where(kv => hazards.Contains(kv.Key)).Select(kv => kv.Value));
@@ -147,6 +258,14 @@ public static class OutlookAdvisor
                 var days = Days(outlook, a, h);
                 if (days.Count == 0) continue;
                 sb.AppendLine(t.Heading(t.Hazard[h], a.Label) + (a.CellIds.Count > 1 ? " " + t.Parts(a.CellIds.Count) : ""));
+                if (asked is { } one)
+                {
+                    var day = days.FirstOrDefault(d => d.Date == one.ToString("yyyy-MM-dd"));
+                    if (day is not null)
+                        sb.AppendLine("• " + t.First(Date(day.Date), Level(lang, day.Level), Pct(day.P), t.Conf(day.Confidence)));
+                    if (day is { Operator: true }) sb.AppendLine("• " + t.Operator);
+                    continue;
+                }
                 var first = days[0];
                 sb.AppendLine("• " + t.First(Date(first.Date), Level(lang, first.Level), Pct(first.P), t.Conf(first.Confidence)));
                 var top = days.OrderByDescending(d => OutlookService.Rank(d.Level)).ThenByDescending(d => d.P ?? 0).First();
@@ -212,12 +331,13 @@ public static class OutlookAdvisor
         return "• " + t.NoReasons;
     }
 
-    static AdvisorAnswer Make(string text, string lang, OutlookService.OutlookDto o, string? area, string? cell)
+    static AdvisorAnswer Make(string text, string lang, OutlookService.OutlookDto o, string? area, string? cell,
+                              string intent = "outlook_data")
     {
         var src = o.IssuedAt is { } i
             ? [new AdvisorSource($"GROUND outlook issued {i.ToOffset(TimeSpan.FromHours(1)):d MMM HH:mm}", "outlook")]
             : new List<AdvisorSource>();
-        return new AdvisorAnswer(text + T[lang].Review, lang, src, false, OutlookService.Notice[lang], "outlook", "outlook_data", null, area, cell);
+        return new AdvisorAnswer(text + T[lang].Review, lang, src, false, OutlookService.Notice[lang], "outlook", intent, null, area, cell);
     }
 
     static string Date(string iso) =>
@@ -235,6 +355,40 @@ public static class OutlookAdvisor
     {
         public string Conf(string c) => Confs.GetValueOrDefault(c, c);
     }
+
+    record Extra(string NoSocial, string NoCasualties, Func<string?, string> NoRoads, Func<string, string, string> Outside,
+                 Func<string, string, string> IssueTime, Func<string, string, string, string> OutOfRange);
+
+    static readonly Dictionary<string, Extra> X = new()
+    {
+        ["en"] = new(
+            "I don't have live social media posts, so I can't tell you what people have posted. This chat does not read X, Threads or other social media. GROUND's reviewers look at selected public posts only after an event, as evidence for checking the model.",
+            "I don't have figures for people affected, injured, displaced or killed. GROUND estimates the risk of flood and heat impact for small areas; it does not count casualties. For official figures, see LASEMA (call 767 or 112) or NEMA.",
+            a => "I don't have live road conditions, so I can't tell you about flooding or blockages on particular roads right now. GROUND gives a risk level for each small area and day, not the state of individual roads." +
+                 (a is null ? "" : $" I can tell you the flood outlook for {a}.") + " If you see a flooded road, you can report it in the app.",
+            (p, list) => $"{p} is outside GROUND's pilot area, so I don't have an outlook for it. GROUND only covers the Yaba–Bariga pilot area in Lagos: {list}.",
+            (when, v) => $"The current outlook was issued {when} Lagos time" + (v == "" ? "." : $" (model {v}).") +
+                         " GROUND issues a new 14-day outlook every evening at about 20:15.",
+            (d, a, b) => $"GROUND's outlook only covers {a} to {b}, so I don't have a level for {d}. Ask again closer to the date."),
+        ["pcm"] = new(
+            "I no get social media post wey dey live, so I no fit tell you wetin people post. This chat no dey read X, Threads or any social media. GROUND reviewers dey check some public post only after wahala don happen, to check the model.",
+            "I no get the number of people wey flood or heat touch, wey wound, wey comot from house or wey die. GROUND dey estimate the risk for small areas; e no dey count people. For official number, check LASEMA (call 767 or 112) or NEMA.",
+            a => "I no get live road condition, so I no fit talk which road flood don cover or block now. GROUND dey give risk level for each small area and day, no be for each road." +
+                 (a is null ? "" : $" I fit tell you the flood outlook for {a}.") + " If you see road wey flood cover, you fit report am for the app.",
+            (p, list) => $"{p} no dey inside GROUND pilot area, so I no get outlook for am. GROUND only cover the Yaba–Bariga pilot area for Lagos: {list}.",
+            (when, v) => $"The outlook wey dey now come out {when} Lagos time" + (v == "" ? "." : $" (model {v}).") +
+                         " GROUND dey bring new 14-day outlook every evening around 20:15.",
+            (d, a, b) => $"GROUND outlook only cover {a} reach {b}, so I no get level for {d}. Ask again when the day near."),
+        ["yo"] = new(
+            "Mi ò ní àwọn ìfiránṣẹ́ orí ẹ̀rọ ayélujára (social media) tó ń lọ lọ́wọ́, nítorí náà mi ò lè sọ ohun tí àwọn ènìyàn kọ. Ìjíròrò yìí kò ka X, Threads tàbí social media mìíràn.",
+            "Mi ò ní iye àwọn ènìyàn tí ọ̀ràn kàn, tí ó farapa, tí ó sá kúrò nílé tàbí tí ó kú. GROUND ń ṣírò ewu fún àwọn agbègbè kékeré; kì í ka iye ènìyàn. Fún iye tó jẹ́ ti ìjọba, ẹ wo LASEMA (ẹ pe 767 tàbí 112) tàbí NEMA.",
+            a => "Mi ò ní ipò àwọn ọ̀nà lọ́wọ́lọ́wọ́, nítorí náà mi ò lè sọ ọ̀nà tí omi ti bò báyìí. GROUND ń fún ní ìpele ewu fún agbègbè kékeré àti ọjọ́ kọ̀ọ̀kan, kì í ṣe fún ọ̀nà kọ̀ọ̀kan." +
+                 (a is null ? "" : $" Mo lè sọ àsọtẹ́lẹ̀ ìkún omi fún {a}.") + " Tí ẹ bá rí ọ̀nà tí omi bò, ẹ lè fi ìròyìn ránṣẹ́ nínú áàpù.",
+            (p, list) => $"{p} kò sí nínú agbègbè àkọ́kọ́ GROUND, nítorí náà mi ò ní àsọtẹ́lẹ̀ fún un. GROUND bo agbègbè Yaba–Bariga nìkan ní Èkó: {list}.",
+            (when, v) => $"Àsọtẹ́lẹ̀ tó wà báyìí jáde ní {when} (àkókò Èkó)" + (v == "" ? "." : $" (àwòṣe {v}).") +
+                         " GROUND ń gbé àsọtẹ́lẹ̀ ọjọ́ 14 tuntun jáde ní gbogbo ìrọ̀lẹ́ ní nǹkan bí 20:15.",
+            (d, a, b) => $"Àsọtẹ́lẹ̀ GROUND bo {a} sí {b} nìkan, nítorí náà mi ò ní ìpele fún {d}. Ẹ tún béèrè nígbà tí ọjọ́ náà bá sún mọ́."),
+    };
 
     static readonly Dictionary<string, string> LevelsEn = new()
         { ["unknown"] = "No data", ["none"] = "No alert", ["watch"] = "Watch", ["yellow"] = "Yellow", ["amber"] = "Amber", ["red"] = "Red" };

@@ -1,0 +1,102 @@
+{
+ "small-mobile": {
+  "scrollWidth": 320,
+  "viewport": 320,
+  "horizontalScroll": false,
+  "overflowing": [],
+  "imgsWithoutAlt": 0,
+  "unnamedControls": 0,
+  "unlabelledInputs": 0,
+  "tinyTargets": 0,
+  "headings": 0,
+  "lang": "en",
+  "title": "GROUND"
+ },
+ "mobile": {
+  "scrollWidth": 375,
+  "viewport": 375,
+  "horizontalScroll": false,
+  "overflowing": [],
+  "imgsWithoutAlt": 0,
+  "unnamedControls": 0,
+  "unlabelledInputs": 0,
+  "tinyTargets": 0,
+  "headings": 0,
+  "lang": "en",
+  "title": "GROUND"
+ },
+ "large-mobile": {
+  "scrollWidth": 430,
+  "viewport": 430,
+  "horizontalScroll": false,
+  "overflowing": [],
+  "imgsWithoutAlt": 0,
+  "unnamedControls": 0,
+  "unlabelledInputs": 0,
+  "tinyTargets": 0,
+  "headings": 0,
+  "lang": "en",
+  "title": "GROUND"
+ },
+ "tablet": {
+  "scrollWidth": 768,
+  "viewport": 768,
+  "horizontalScroll": false,
+  "overflowing": [],
+  "imgsWithoutAlt": 0,
+  "unnamedControls": 0,
+  "unlabelledInputs": 0,
+  "tinyTargets": 0,
+  "headings": 0,
+  "lang": "en",
+  "title": "GROUND"
+ },
+ "laptop": {
+  "scrollWidth": 1366,
+  "viewport": 1366,
+  "horizontalScroll": false,
+  "overflowing": [],
+  "imgsWithoutAlt": 0,
+  "unnamedControls": 0,
+  "unlabelledInputs": 0,
+  "tinyTargets": 0,
+  "headings": 0,
+  "lang": "en",
+  "title": "GROUND"
+ },
+ "desktop": {
+  "scrollWidth": 1920,
+  "viewport": 1920,
+  "horizontalScroll": false,
+  "overflowing": [],
+  "imgsWithoutAlt": 0,
+  "unnamedControls": 0,
+  "unlabelledInputs": 0,
+  "tinyTargets": 0,
+  "headings": 0,
+  "lang": "en",
+  "title": "GROUND"
+ },
+ "flows": {
+  "lang_button": "clicked",
+  "lang_menu_items": [
+   "English\n",
+   "Pidgin",
+   "Yorùbá"
+  ],
+  "pick_pidgin": "clicked",
+  "notice_after_pidgin": "Na GROUND research model",
+  "tab_Warnings": "missing",
+  "tab_Warnings_overflow": false,
+  "tab_Report": "ok",
+  "tab_Report_overflow": false,
+  "tab_Ask": "ok",
+  "tab_Ask_overflow": false,
+  "tab_About": "ok",
+  "tab_About_overflow": false,
+  "tab_Outlook": "ok",
+  "tab_Outlook_overflow": false,
+  "choose_area": "clicked",
+  "offline_message": "no message"
+ }
+}

@@ -1,0 +1,26 @@
+{
+ "dashboard": {
+  "csp_problems": [],
+  "rendered": "GROUND\nFlood and heat impact forecasts for Lagos neighbourhoods.\n\nPilot area: Ya"
+ },
+ "web app": {
+  "csp_problems": [],
+  "rendered": "GROUND\nFlood and heat outlook · Yaba–Bariga\n\nEnglish\n\n\nWELCOME\nFind your area"
+ },
+ "web app headings (Report)": [
+  "Where is the flooding?",
+  "How bad is it?",
+  "Anything else? (optional)"
+ ],
+ "chat": {
+  "What is the current flood risk in Ikeja?": "[outside_pilot] Ikeja is outside GROUND's pilot area, so I don't have an outlook for it. GROUND only covers the Yaba–Bariga pi",
+  "When was this prediction generated?": "[issue_time] The current outlook was issued 24 Dec 2026 20:15 Lagos time (model stack-wx-v2-415179a1, stack-wx-v2-2f3ce89f)",
+  "What precautions should I take?": "[before_rain] Keep drains and gutters near your home clear of refuse so water can flow away. Put documents, medicines and ph",
+  "Which roads are currently flooded in Yaba?": "[no_road_data] I don't have live road conditions, so I can't tell you about flooding or blockages on particular roads right n"
+ },
+ "outlook_cached": [
+  0.748237,
+  0.566974,
+  0.634718
+ ]
+}

@@ -1,0 +1,35 @@
+{
+  "headers": {
+    "Strict-Transport-Security": "max-age=31536000",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(self), payment=(), usb=()",
+    "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+  },
+  "pages": [
+    {
+      "page": "dashboard sign-in",
+      "problems": [],
+      "rendered": true
+    },
+    {
+      "page": "dashboard signed in",
+      "login_status": 200,
+      "problems": [],
+      "map_tiles_loaded": 9,
+      "map_present": true
+    },
+    {
+      "page": "web app outlook",
+      "problems": [],
+      "rendered": true,
+      "text_sample": "GROUND\nFlood and heat outlook \u00b7 Yaba\u2013Bariga\n\uf350\nEnglish\n\uf232\n\uf3c4\nWELCOME\nFind your area to see its outlook\nNo outlook has been "
+    },
+    {
+      "page": "web app ask",
+      "problems": []
+    }
+  ],
+  "violations_total": 0
+}

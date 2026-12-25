@@ -181,8 +181,11 @@ public class AdvisorService(AdvisorKnowledge kb, AdvisorAnswers answers, GroundD
         var lang = LanguageNames.ContainsKey(req.Language ?? "") ? req.Language! : "en";
         var question = Reports.Mask(req.Question);
         var match = answers.Model?.Predict(question);
+        // "What should I do / what precautions?" goes to the reviewed safety answers (QA D-04).
+        if (OutlookAdvisor.AdviceIntent(question, match) is { } adviceIntent)
+            match = new IntentMatch(adviceIntent, Math.Max(match?.P ?? 0, 0.9), true);
         // Outlook questions are answered from the stored outlook records, never generated (D-042).
-        if (await OutlookAdvisor.TryAnswer(db, clock, question, lang, req, match, ct) is { } fromOutlook)
+        else if (await OutlookAdvisor.TryAnswer(db, clock, question, lang, req, match, ct) is { } fromOutlook)
             return fromOutlook;
         var warnings = await ActiveWarnings(req.CellId, lang, ct);
         var reviewed = Reviewed(question, match, warnings, lang);

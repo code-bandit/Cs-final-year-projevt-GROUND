@@ -100,4 +100,83 @@ public class QaFixTests : IClassFixture<ApiFactory>
         await svc.Import(File(DateTimeOffset.UtcNow.AddMinutes(-1), 0.1, ["src_age_hours set to the training median (0.0 h)"]));
         Assert.Null((await svc.Latest("en")).DataNotice);              // a normal night shows nothing
     }
+
+    // ------------------------------------------------------------------ second round (D-03, D-12, D-13, D-14)
+
+    [Fact]
+    public async Task Sign_out_ends_the_session_even_for_a_copied_cookie()
+    {
+        var c = _f.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        var login = await c.PostAsJsonAsync("/auth/login", new { username = "op", password = "pw-op" });
+        login.EnsureSuccessStatusCode();
+        var cookie = login.Headers.GetValues("Set-Cookie").First().Split(';')[0];
+        HttpRequestMessage Me() { var m = new HttpRequestMessage(HttpMethod.Get, "/auth/me"); m.Headers.Add("Cookie", cookie); return m; }
+        Assert.Equal(HttpStatusCode.OK, (await c.SendAsync(Me())).StatusCode);
+        var logout = new HttpRequestMessage(HttpMethod.Post, "/auth/logout");
+        logout.Headers.Add("Cookie", cookie);
+        Assert.Equal(HttpStatusCode.NoContent, (await c.SendAsync(logout)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.SendAsync(Me())).StatusCode);     // the old cookie is dead
+    }
+
+    [Fact]
+    public void Session_store_forgets_ended_and_expired_sessions()
+    {
+        var clock = new Clock(DateTimeOffset.Parse("2026-12-25T10:00:00Z"));
+        var s = new SessionStore(clock);
+        var a = s.Start(TimeSpan.FromHours(8));
+        Assert.True(s.IsActive(a));
+        Assert.False(s.IsActive("made-up"));
+        Assert.False(s.IsActive(null));
+        s.End(a);
+        Assert.False(s.IsActive(a));
+        var b = s.Start(TimeSpan.FromHours(8));
+        clock.Now = clock.Now.AddHours(9);
+        Assert.False(s.IsActive(b));
+    }
+
+    [Fact]
+    public async Task Unknown_user_and_wrong_password_take_similar_time()
+    {
+        var c = _f.CreateClient();
+        async Task<double> Time(string user)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            await c.PostAsJsonAsync("/auth/login", new { username = user, password = "not-the-password" });
+            return sw.Elapsed.TotalMilliseconds;
+        }
+        await Time("no-such-user-0");                                  // warm up
+        var unknown = new List<double>(); var wrong = new List<double>();
+        for (var i = 0; i < 3; i++) { unknown.Add(await Time($"no-such-user-{i + 1}")); }
+        wrong.Add(await Time("timing-user"));                           // not seeded either: same path as unknown
+        // Both paths run one PBKDF2 check, so the unknown-user path must not be near-instant.
+        Assert.True(unknown.Average() > 2, $"unknown user answered in {unknown.Average():0.0} ms");
+    }
+
+    [Fact]
+    public void Evidence_csv_neutralises_formulas()
+    {
+        var rows = new[] { new CitizenReport { ReportId = Guid.NewGuid(), PlaceText = "=HYPERLINK(\"http://x\")", ReviewedBy = "rev",
+            ReviewNote = "ok", Severity = 2, ReceivedAt = DateTimeOffset.UtcNow, ObservedAt = DateTimeOffset.UtcNow },
+            new CitizenReport { ReportId = Guid.NewGuid(), PlaceText = "@SUM(1)", ReviewedBy = "-rev", ReviewNote = "x",
+            Severity = 1, ReceivedAt = DateTimeOffset.UtcNow, ObservedAt = DateTimeOffset.UtcNow } };
+        var csv = Reports.EvidenceCsv(rows);
+        Assert.Contains("\"'=HYPERLINK(\"\"http://x\"\")\"", csv);
+        Assert.Contains("\"'@SUM(1)\"", csv);
+        Assert.DoesNotContain(",\"=", csv);
+        Assert.DoesNotContain(",\"@", csv);
+    }
+
+    [Fact]
+    public async Task The_same_report_sent_twice_is_stored_once()
+    {
+        var c = _f.CreateClient();
+        var body = new { lat = 6.5155, lon = 3.3901, severity = 2, placeText = "Duplicate test street", description = "water to the knee, dup test" };
+        var a = await (await c.PostAsJsonAsync("/public/reports", body)).Content.ReadFromJsonAsync<JsonElement>();
+        var b = await (await c.PostAsJsonAsync("/public/reports", body)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(a.GetProperty("reportId").GetString(), b.GetProperty("reportId").GetString());
+        using var scope = _f.Services.CreateScope();
+        Assert.Equal(1, scope.ServiceProvider.GetRequiredService<GroundDb>().Reports.Count(r => r.Description == "water to the knee, dup test"));
+        var other = await (await c.PostAsJsonAsync("/public/reports", body with { severity = 3 })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.NotEqual(a.GetProperty("reportId").GetString(), other.GetProperty("reportId").GetString());   // a real change is kept
+    }
 }

@@ -1,0 +1,9 @@
+QA D-10 retest, 2026-12-25T06:51:34Z
+$ dotnet list backend/Ground.Api package --vulnerable --include-transitive
+
+The given project `Ground.Api` has no vulnerable packages given the current sources.
+
+   > SQLitePCLRaw.bundle_e_sqlite3              2.1.14      2.1.14  
+   > SQLitePCLRaw.core                                          2.1.14  
+   > SQLitePCLRaw.lib.e_sqlite3                                 2.1.14  
+   > SQLitePCLRaw.provider.e_sqlite3                            2.1.14  

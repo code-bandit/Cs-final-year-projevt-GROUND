@@ -30,6 +30,8 @@ public record Envelope<T>(Meta Meta, T Data);
 public static class Endpoints
 {
     const string Notice = "Experimental research output. Not a public warning; nothing is sent to the public.";
+    static readonly AppUser DummyUser = new() { Username = "-", Role = Roles.Reviewer, PasswordHash = "" };
+    static readonly string DummyHash = new PasswordHasher<AppUser>().HashPassword(DummyUser, Guid.NewGuid().ToString());
     static readonly string[] Bases = { "dry_window", "sar_no_new_water", "reviewer_confirmed" };
 
     static async Task<Meta> MetaFor(GroundDb db, DateTimeOffset? issueTime = null, string hazard = "flood")
@@ -59,7 +61,7 @@ public static class Endpoints
     public static void Map(WebApplication app)
     {
         // ---------------------------------------------------------------- auth
-        app.MapPost("/auth/login", async (LoginRequest req, GroundDb db, HttpContext http, LoginLimiter limiter, ILogger<LoginLimiter> log) =>
+        app.MapPost("/auth/login", async (LoginRequest req, GroundDb db, HttpContext http, LoginLimiter limiter, SessionStore sessions, ILogger<LoginLimiter> log) =>
         {
             var client = http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
             if (limiter.Blocked(req.Username, client))
@@ -70,20 +72,26 @@ public static class Endpoints
             }
             var u = string.IsNullOrEmpty(req.Username) ? null : await db.Users.FindAsync(req.Username);
             var hasher = new PasswordHasher<AppUser>();
-            if (u is null || hasher.VerifyHashedPassword(u, u.PasswordHash, req.Password ?? "") == PasswordVerificationResult.Failed)
+            // QA D-12: an unknown user is checked against a dummy hash, so both failures take the same time.
+            bool ok;
+            if (u is null) { hasher.VerifyHashedPassword(DummyUser, DummyHash, req.Password ?? ""); ok = false; }
+            else ok = hasher.VerifyHashedPassword(u, u.PasswordHash, req.Password ?? "") != PasswordVerificationResult.Failed;
+            if (!ok || u is null)
             {
                 limiter.Failed(req.Username, client);
                 log.LogWarning("failed sign-in for {User} from {Client}", req.Username, client);
                 return Results.Unauthorized();
             }
             limiter.Succeeded(req.Username);
-            var id = new ClaimsIdentity(new[] { new Claim(ClaimTypes.Name, u.Username), new Claim(ClaimTypes.Role, u.Role) },
+            var id = new ClaimsIdentity(new[] { new Claim(ClaimTypes.Name, u.Username), new Claim(ClaimTypes.Role, u.Role),
+                                                new Claim(SessionStore.Claim, sessions.Start(TimeSpan.FromHours(8))) },
                                         CookieAuthenticationDefaults.AuthenticationScheme);
             await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(id));
             return Results.Ok(new { u.Username, u.Role });
         });
-        app.MapPost("/auth/logout", async (HttpContext http) =>
+        app.MapPost("/auth/logout", async (HttpContext http, SessionStore sessions) =>
         {
+            sessions.End(http.User.FindFirst(SessionStore.Claim)?.Value);
             await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return Results.NoContent();
         });
@@ -139,12 +147,12 @@ public static class Endpoints
         }).RequireAuthorization();
 
         // ---------------------------------------------------------------- operator
-        app.MapPost("/warnings/{id:guid}/activate", async (Guid id, ReasonRequest req, WarningService svc, GroundDb db, ClaimsPrincipal user) =>
-            await Transition(() => svc.Activate(id, user.Identity!.Name!, req.Reason), db))
+        app.MapPost("/warnings/{id:guid}/activate", async (Guid id, ReasonRequest req, WarningService svc, GroundDb db, OutlookCache cache, ClaimsPrincipal user) =>
+            await Transition(() => svc.Activate(id, user.Identity!.Name!, req.Reason), db, cache))
             .RequireAuthorization(p => p.RequireRole(Roles.Operator));
 
-        app.MapPost("/warnings/{id:guid}/cancel", async (Guid id, ReasonRequest req, WarningService svc, GroundDb db, ClaimsPrincipal user) =>
-            await Transition(() => svc.Cancel(id, user.Identity!.Name!, req.Reason), db))
+        app.MapPost("/warnings/{id:guid}/cancel", async (Guid id, ReasonRequest req, WarningService svc, GroundDb db, OutlookCache cache, ClaimsPrincipal user) =>
+            await Transition(() => svc.Cancel(id, user.Identity!.Name!, req.Reason), db, cache))
             .RequireAuthorization(p => p.RequireRole(Roles.Operator));
 
         // ---------------------------------------------------------------- messages (§11.4)
@@ -222,11 +230,12 @@ public static class Endpoints
         }).RequireAuthorization(p => p.RequireRole(Roles.Reviewer));
     }
 
-    static async Task<IResult> Transition(Func<Task<Warning>> act, GroundDb db)
+    static async Task<IResult> Transition(Func<Task<Warning>> act, GroundDb db, OutlookCache cache)
     {
         try
         {
             var w = await act();
+            cache.Invalidate();                              // the public outlook shows operator warnings
             return Results.Ok(new Envelope<Warning>(await MetaFor(db), w));
         }
         catch (LifecycleException e)

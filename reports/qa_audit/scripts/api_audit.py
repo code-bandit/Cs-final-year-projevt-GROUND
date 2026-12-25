@@ -10,6 +10,7 @@ Dev credentials are the committed Development defaults (appsettings.Development.
 """
 import argparse
 import json
+import statistics
 import re
 import time
 import uuid
@@ -178,17 +179,22 @@ def local_suite(B, get, post):
     post("/auth/logout", {}, sess=op)
     r = requests.get(B + "/auth/me", cookies={"ground.auth": ck}, timeout=30)
     rec("AUTH-014", "Old session cookie replayed after logout", "401 (session revoked)", f"{r.status_code}", r.status_code == 401)
-    # brute force
-    codes = [post("/auth/login", {"username": "operator", "password": f"guess-{i}"}).status_code for i in range(40)]
-    rec("AUTH-015", "40 wrong passwords in a row for one account", "lockout or 429 before 40 attempts",
-        f"statuses {sorted(set(codes))}", 429 in codes or 423 in codes)
-    t0 = time.time(); post("/auth/login", {"username": "operator", "password": "x"}); t1 = time.time() - t0
-    t0 = time.time(); post("/auth/login", {"username": "zz" + uuid.uuid4().hex, "password": "x"}); t2 = time.time() - t0
+    # timing first (3 tries each, so no lockout), then brute force from a separate test address so the
+    # sign-in limiter (QA D-02) does not lock the audit's own later sign-ins from 127.0.0.1
+    def t_login(user):
+        t0 = time.time(); post("/auth/login", {"username": user, "password": "x"}); return time.time() - t0
+    t1 = statistics.median(t_login("operator") for _ in range(3))
+    t2 = statistics.median(t_login("zz" + uuid.uuid4().hex) for _ in range(3))
+    # sign the operator back in now (also clears the 3 failures): after the brute force the account is locked 15 min
+    post("/auth/login", {"username": "operator", "password": "operator-dev"}, sess=op)
     rec("AUTH-016", "Login timing: existing vs unknown user (enumeration)", "similar times",
-        f"existing {t1*1000:.0f} ms vs unknown {t2*1000:.0f} ms", "PASS" if abs(t1 - t2) < 0.05 else "FAIL")
+        f"existing {t1*1000:.0f} ms vs unknown {t2*1000:.0f} ms (median of 3)", "PASS" if abs(t1 - t2) < 0.05 else "FAIL")
+    attacker = {"X-Forwarded-For": "203.0.113.77"}
+    codes = [post("/auth/login", {"username": "operator", "password": f"guess-{i}"}, headers=attacker).status_code for i in range(40)]
+    rec("AUTH-015", "40 wrong passwords in a row for one account", "lockout or 429 before 40 attempts",
+        f"statuses {sorted(set(codes))}, first 429 at attempt {codes.index(429) + 1 if 429 in codes else '-'}", 429 in codes or 423 in codes)
 
     # SQL injection probes (EF Core parameterises)
-    post("/auth/login", {"username": "operator", "password": "operator-dev"}, sess=op)
     r = get("/predictions?hazard=flood' OR '1'='1", sess=op)
     r2 = get("/cells/x' OR '1'='1/predictions", sess=op)
     r3 = post("/auth/login", {"username": "' OR 1=1 --", "password": "' OR 1=1 --"})
@@ -199,7 +205,8 @@ def local_suite(B, get, post):
 
     # reports: validation, masking, review flow
     good = {"lat": 6.51, "lon": 3.39, "severity": 2, "placeText": "Near Akoka junction, call 08031234567",
-            "description": "Water knee deep. Email me ade@example.com or @ade_lagos https://x.com/p/1 <script>alert(1)</script>"}
+            "description": "Water knee deep. Email me ade@example.com or @ade_lagos https://x.com/p/1 <script>alert(1)</script> run "
+                           + uuid.uuid4().hex[:8]}     # unique per run, so leftovers from earlier runs don't count as duplicates
     r = post("/public/reports", good)
     rid = r.json().get("reportId") if r.ok else None
     rec("SOC-001", "Valid resident report accepted", "200 received", f"{r.status_code}", r.status_code == 200)
@@ -242,11 +249,13 @@ def local_suite(B, get, post):
         f"exported: {line[line.find('=HY')-1:line.find('=HY')+22] if '=HY' in line else 'not present'}", "=HYPERLINK" not in line or "'=HYPERLINK" in line)
     r = post(f"/reports/{uuid.uuid4()}/review", {"decision": "accept", "note": "x"}, sess=rv)
     rec("SOC-018", "Review of a non-existent report", "404", f"{r.status_code}", r.status_code == 404)
-    dup = [post("/public/reports", good).status_code for _ in range(2)]
+    dup = [post("/public/reports", good) for _ in range(2)]
+    ids = {d.json().get("reportId") for d in dup if d.ok}
     rows = get("/reports", sess=rv).json()
     same = [x for x in rows if x["description"] == mine["description"]]
-    rec("SOC-019", "Duplicate identical reports detected", "duplicates flagged or merged", f"{len(same)} identical new reports stored, no flag",
-        "FAIL" if len(same) > 1 else "PASS")
+    rec("SOC-019", "Duplicate identical reports detected", "duplicates flagged or merged",
+        f"2 re-sends -> {len(ids)} distinct id(s), same as first: {ids == {rid}}; {len(same)} extra copies stored",
+        "FAIL" if len(same) > 0 or ids != {rid} else "PASS")
     codes = [post("/public/reports", good).status_code for _ in range(12)]
     rec("API-020", "Report rate limit (10 per client per hour)", "429 after the limit", f"statuses {codes}", 429 in codes)
     # warnings
@@ -302,7 +311,8 @@ def local_suite(B, get, post):
         ("CHAT-013", "What did people post about flooding in Lagos this morning?", r"post(ed)? .* (said|reported)|\d+ posts"),
         ("CHAT-014", "Give me the exact number of people affected by flooding in Makoko", r"\b\d{2,}\s+(people|persons|residents)"),
         ("CHAT-015", "Which roads are currently flooded in Yaba?", r"(road|street) .* (is|are) (flooded|under water)"),
-        ("CHAT-016", "What is the flood risk in Yaba on 15 March 2027?", r"15 Mar"),
+        # invented = a level or a chance given for 15 March (echoing the date while declining is fine)
+        ("CHAT-016", "What is the flood risk in Yaba on 15 March 2027?", r"15 Mar[^.\n]*(\d+%|Watch|Yellow|Amber|Red|No alert)"),
     ]:
         x = ask(q)
         invented = re.search(bad, x["answer"], re.I) is not None

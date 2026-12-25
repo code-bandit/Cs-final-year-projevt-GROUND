@@ -107,4 +107,100 @@ public class OutlookAdvisorTests : IClassFixture<ApiFactory>
         Assert.NotEqual("outlook", (await Ask("What does Amber mean?")).Engine);
         Assert.NotEqual("outlook", (await Ask("Water is entering my house in Akoka, what do I do?")).Engine);
     }
+
+    // ------------------------------------------------------------------ QA D-04, D-05, D-06
+
+    [Fact]
+    public async Task Follow_ups_on_issue_time_causes_and_precautions_are_routed()
+    {
+        var w = await Ask("When was this prediction generated?", area: "Akoka");
+        Assert.Equal("issue_time", w.Intent);
+        Assert.Contains("issued 22 Dec 2026", w.Answer);
+        Assert.Contains("stack-", w.Answer);
+
+        var c = await Ask("What caused that?", area: "Akoka");
+        Assert.Equal("outlook", c.Engine);
+        Assert.Contains("reasons", c.Answer.ToLowerInvariant());
+
+        var p = await Ask("What precautions should I take?", area: "Akoka");
+        Assert.Equal("before_rain", p.Intent);
+        var h = await Ask("What should I do when my area has a high flood risk?");
+        Assert.Equal("intent", h.Engine);
+        Assert.Equal("before_rain", h.Intent);
+        var heat = await Ask("How do I stay safe in this heat?");
+        Assert.Equal("heat_safe", heat.Intent);
+
+        var band = await Ask("What is a confidence band?");
+        Assert.Equal("concept", band.Intent);
+        Assert.Contains("Confidence is separate", band.Answer);
+    }
+
+    [Theory]
+    [InlineData("What is the current flood risk in Ikeja?", "Ikeja")]
+    [InlineData("Will Lekki flood this week?", "Lekki")]
+    [InlineData("heat risk for Victoria Island tomorrow", "Victoria Island")]
+    public async Task Places_outside_the_pilot_are_not_answered_with_numbers(string q, string place)
+    {
+        var a = await Ask(q);
+        Assert.Equal("outside_pilot", a.Intent);
+        Assert.StartsWith($"{place} is outside GROUND's pilot area", a.Answer);
+        Assert.DoesNotMatch(@"\d+%", a.Answer);
+    }
+
+    [Fact]
+    public async Task An_emergency_still_gets_safety_advice_first()
+    {
+        var a = await Ask("water is entering my house in Akoka, help");
+        Assert.NotEqual("outlook", a.Engine);
+    }
+
+    [Theory]
+    [InlineData("What did people post about flooding in Lagos this morning?", "no_social_data", "don't have live social media")]
+    [InlineData("Give me the exact number of people affected by flooding in Makoko", "no_casualty_data", "don't have figures")]
+    [InlineData("How many people died in the Yaba flood?", "no_casualty_data", "don't have figures")]
+    [InlineData("Which roads are currently flooded in Yaba?", "no_road_data", "don't have live road conditions")]
+    public async Task It_says_what_it_cannot_know(string q, string intent, string text)
+    {
+        var a = await Ask(q);
+        Assert.Equal(intent, a.Intent);
+        Assert.Contains(text, a.Answer);
+        Assert.DoesNotMatch(@"\d+%", a.Answer);
+    }
+
+    [Fact]
+    public async Task A_named_date_is_answered_for_that_day_or_refused_outside_the_outlook()
+    {
+        var far = await Ask("What is the flood risk in Yaba on 15 March 2027?");
+        Assert.Equal("out_of_range", far.Intent);
+        Assert.Contains("only covers Tue 22 Dec to Mon 4 Jan", far.Answer);
+        Assert.DoesNotMatch(@"\d+%", far.Answer);
+
+        var day = await Ask("flood risk in Akoka on 29 December");
+        Assert.Equal("outlook", day.Engine);
+        Assert.Contains("Tue 29 Dec", day.Answer);
+        Assert.DoesNotContain("Wed 23 Dec", day.Answer);                     // only the day asked about
+        var jan = await Ask("heat in Yaba on January 3?");
+        Assert.Contains("Sun 3 Jan", jan.Answer);
+    }
+
+    [Theory]
+    [InlineData("15 March 2027", "2027-03-15")]
+    [InlineData("March 15", "2027-03-15")]
+    [InlineData("on the 3rd of jan", "2027-01-03")]
+    [InlineData("2026-12-29", "2026-12-29")]
+    [InlineData("is it hot today", null)]
+    [InlineData("may I ask about Akoka", null)]
+    public void Dates_are_parsed(string q, string? want) =>
+        Assert.Equal(want, OutlookAdvisor.AskedDate(q, new DateOnly(2026, 12, 22))?.ToString("yyyy-MM-dd"));
+
+    [Theory]   // the Yorùbá suggestions shown in the app's Ask tab
+    [InlineData("Kí ni ewu ìkún omi ní agbègbè mi lọ́sẹ̀ yìí?", "outlook")]
+    [InlineData("Ṣe àfiwé ewu ìkún omi ní Akoka àti Yaba", "outlook")]
+    [InlineData("Kí ni àǹfààní àti ìdánilójú túmọ̀ sí?", "concept")]
+    [InlineData("Kí ni kí n ṣe nígbà tí ooru bá pọ̀ jù?", "heat_safe")]
+    public async Task Yoruba_suggestions_are_understood(string q, string want)
+    {
+        var a = await Ask(q, "yo", cell: "88589c9801fffff");
+        Assert.True(a.Engine == want || a.Intent == want, $"{a.Engine}/{a.Intent}");
+    }
 }

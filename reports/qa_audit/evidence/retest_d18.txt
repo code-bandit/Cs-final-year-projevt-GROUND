@@ -1,0 +1,27 @@
+QA D-18 retest, 2026-12-25T06:51:42Z: scripts/check_db.sh
+
+1) copy of the audit database:
+integrity: ok
+  predictions without a cell: 0
+  outlook levels without an issue: 0
+  outlook levels without a cell: 0
+  warnings without a cell: 0
+  warnings replacing a missing warning: 0
+  warning events without a warning: 0
+  labels without a cell: 0
+  push subscriptions for an unknown cell: 0
+database check ok (no orphan rows)
+exit 0
+
+2) same copy with one planted orphan warning event:
+integrity: ok
+  predictions without a cell: 0
+  outlook levels without an issue: 0
+  outlook levels without a cell: 0
+  warnings without a cell: 0
+  warnings replacing a missing warning: 0
+  warning events without a warning: 1
+  labels without a cell: 0
+  push subscriptions for an unknown cell: 0
+database check FAILED (1 orphan rows)
+exit 2

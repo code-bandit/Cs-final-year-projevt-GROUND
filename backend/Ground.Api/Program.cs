@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Authentication;
 using Ground.Api.Api;
 using Ground.Api.Data;
 using Ground.Api.Domain;
@@ -46,6 +48,7 @@ builder.Services.AddHttpClient("advisor-local", c =>
     c.Timeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Advisor:Local:TimeoutSeconds", 90)));
 builder.Services.AddScoped<AdvisorService>();
 builder.Services.AddScoped<OutlookService>();
+builder.Services.AddSingleton(sp => new OutlookCache(sp.GetRequiredService<TimeProvider>()));
 // Outlook alarms by push through Expo (D-034); on unless Push:Enabled is false.
 builder.Services.AddHttpClient("expo-push", c => c.Timeout = TimeSpan.FromSeconds(30));
 // Web push (D-035): the server's own VAPID key pair, made on first start and kept outside the repo.
@@ -69,6 +72,8 @@ builder.Services.AddCors(o => o.AddPolicy("app", p => p.AllowAnyOrigin().AllowAn
 if (builder.Configuration.GetValue("Warnings:RunExpiryJob", true))
     builder.Services.AddHostedService<ExpiryJob>();
 
+// QA D-03: server-side session list so sign-out really ends a session.
+builder.Services.AddSingleton(sp => new SessionStore(sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(o =>
     {
@@ -79,8 +84,29 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         // An API answers 401/403, not a redirect to a login page.
         o.Events.OnRedirectToLogin = c => { c.Response.StatusCode = 401; return Task.CompletedTask; };
         o.Events.OnRedirectToAccessDenied = c => { c.Response.StatusCode = 403; return Task.CompletedTask; };
+        o.Events.OnValidatePrincipal = async c =>
+        {
+            var sessions = c.HttpContext.RequestServices.GetRequiredService<SessionStore>();
+            if (!sessions.IsActive(c.Principal?.FindFirst(SessionStore.Claim)?.Value))
+            {
+                c.RejectPrincipal();
+                await c.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            }
+        };
     });
 builder.Services.AddAuthorization();
+// QA D-09: at most this many public requests run at once; the rest wait in a short queue, then get 503 instead of
+// the server running out of memory.
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status503ServiceUnavailable;
+    o.AddConcurrencyLimiter("public", c =>
+    {
+        c.PermitLimit = builder.Configuration.GetValue("Public:MaxConcurrent", 32);
+        c.QueueLimit = builder.Configuration.GetValue("Public:QueueLimit", 200);
+        c.QueueProcessingOrder = System.Threading.RateLimiting.QueueProcessingOrder.OldestFirst;
+    });
+});
 
 var app = builder.Build();
 
@@ -161,6 +187,7 @@ app.UseForwardedHeaders(new ForwardedHeadersOptions
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 Endpoints.Map(app);
 PublicEndpoints.Map(app);
 app.Run();

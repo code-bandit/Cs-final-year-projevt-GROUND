@@ -1,0 +1,17 @@
+QA D-16 retest, 25 Dec 2026: new web build (deploy/build_web_app.sh) served locally with the production headers,
+local API (Production mode, copy of the audit database). Full run: evidence/ui_after_fix/app.json and screenshots.
+
+1) Layout, 6 viewports (320, 375, 430, 768, 1366, 1920 px): no horizontal scroll, no overflowing elements,
+   0 images without alt text, 0 unnamed controls, 0 unlabelled inputs, 0 small tap targets.
+2) "Find my area" at 375 px: full label shown, not clipped (button labels may wrap to two lines).
+   Screenshot evidence/ui_after_fix/app_offline.png (375 px, Pidgin) shows "Find my area" and "Hide the list" in full.
+3) Language of the app's own labels: in Pidgin the tabs, header, area card and buttons change
+   ("You don come", "Find your area make you see the outlook", "Hide the list", tab "Warning").
+   Yorùbá labels and chat suggestions added. Pidgin and Yorùbá labels still need a native speaker's check.
+4) Headings exposed to screen readers (role=heading):
+   Report tab: "Where is the flooding?", "How bad is it?", "Anything else? (optional)"
+   About tab:  "About GROUND", "Privacy", "Server (testers)"
+   Outlook tab: section titles ("Tomorrow · …", "Next two weeks") once an area is chosen; the first screen
+   (no area yet) has none, so the automatic count on that screen is still 0.
+5) Not re-verified here: the offline message. In this local run the app showed the outlook it had already loaded
+   instead of the "Can't reach" message; the offline handling code was not changed in this round.

@@ -16,7 +16,7 @@ public static class PublicEndpoints
 
     public static void Map(WebApplication app)
     {
-        var pub = app.MapGroup("/public").RequireCors("app");
+        var pub = app.MapGroup("/public").RequireCors("app").RequireRateLimiting("public");
 
         pub.MapGet("/warnings", async (string? lang, GroundDb db, MessageService msgs, TimeProvider clock) =>
         {
@@ -43,8 +43,8 @@ public static class PublicEndpoints
             Results.Ok(await db.Cells.Select(c => new { c.CellId, c.AreaName, Lat = c.CentroidLat, Lon = c.CentroidLon }).ToListAsync()));
 
         // D-033: every cell's levels, so the phone picks its own cell and its location never reaches the server.
-        pub.MapGet("/outlook", async (string? lang, OutlookService outlook, CancellationToken ct) =>
-            Results.Ok(await outlook.Latest(lang, ct)));
+        pub.MapGet("/outlook", async (string? lang, OutlookService outlook, OutlookCache cache, GroundDb db, CancellationToken ct) =>
+            Results.Text(await cache.Get(lang, db, outlook, ct), "application/json; charset=utf-8"));
 
         // D-034: outlook alarms by push. Only an anonymous Expo push token, the area and the language are kept.
         pub.MapPost("/push/subscribe", async (PushSubscribeRequest req, HttpContext http, PushService push, PushLimiter limiter, CancellationToken ct) =>
@@ -74,6 +74,12 @@ public static class PublicEndpoints
             if (!limiter.Allow(http.Connection.RemoteIpAddress?.ToString() ?? "unknown"))
                 return Results.StatusCode(429);
             var r = Reports.From(req, now);
+            // QA D-14: the same report sent again within an hour (double tap, retry on a bad network) is not stored twice.
+            var same = (await db.Reports.Where(x => x.Lat == r.Lat && x.Lon == r.Lon && x.Description == r.Description
+                                                    && x.Severity == r.Severity).ToListAsync())
+                       .FirstOrDefault(x => x.ReceivedAt >= now.AddHours(-1));
+            if (same is not null)
+                return Results.Ok(new { same.ReportId, Status = "received", Message = "Thank you. We already have this report." });
             db.Reports.Add(r);
             await db.SaveChangesAsync();
             return Results.Ok(new { r.ReportId, Status = "received", Message = "Thank you. A reviewer will check your report." });

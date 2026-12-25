@@ -49,7 +49,11 @@ function Login({ onIn }: { onIn: (u: User) => void }) {
       <form className="loginform" onSubmit={(e) => {
         e.preventDefault();
         setBusy(true); setErr("");
-        api.login(u, p).then(onIn).catch(() => setErr("Wrong username or password.")).finally(() => setBusy(false));
+        api.login(u, p).then(onIn)
+          .catch((e) => setErr(e instanceof ApiError && e.status === 429
+            ? "Too many failed sign-ins. Wait 15 minutes, then try again."
+            : "Wrong username or password."))
+          .finally(() => setBusy(false));
       }}>
         <h2>Sign in</h2>
         <p className="muted">For operators and reviewers.</p>

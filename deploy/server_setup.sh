@@ -101,6 +101,17 @@ UNIT
 cat > /etc/caddy/Caddyfile <<CADDY
 $DOMAIN {
 	encode gzip
+	# QA D-11: security headers. The CSP allows only this site, OpenStreetMap tiles (dashboard map) and inline styles
+	# (Leaflet and React Native Web set them); checked with reports/qa_audit/scripts/csp_check.py.
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(self), payment=(), usb=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
 	handle_path /api/* {
 		reverse_proxy 127.0.0.1:5080
 	}

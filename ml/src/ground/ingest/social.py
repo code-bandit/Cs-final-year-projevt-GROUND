@@ -53,7 +53,10 @@ FLOOD_TERMS = ("flood", "flooded", "flooding", "floods", "submerged", "waterlogg
 SEVERITY_HINTS = (
     (3, ("enter house", "entered house", "inside house", "into homes", "into houses", "entered homes",
          "water don enter", "inside our compound", "into shops", "entered shops", "sacked residents",
-         "residents trapped", "evacuat")),
+         "residents trapped", "evacuat",
+         # QA D-15: common wordings for water in buildings, and loss of life
+         "water in houses", "in houses", "inside houses", "in homes", "inside homes", "into our house", "in our house",
+         "drowned", "swept away", "died", "dead", "killed", "lost their lives", "lost his life", "lost her life")),
     (2, ("impassable", "can't pass", "cannot pass", "couldn't pass", "no way to pass", "cars submerged",
          "vehicles submerged", "car submerged", "stranded", "stuck", "knee", "waist", "chest", "cut off",
          "road blocked", "abandoned their cars", "abandoned cars")),
@@ -325,6 +328,7 @@ def candidates(posts: Iterable[Post], g: pd.DataFrame, period: Tuple[pd.Timestam
     Columns: `accept` (blank, for the collector), the evidence-sheet columns, then review aids."""
     rows = []
     seen = set()
+    first_with_text: dict = {}            # QA D-14: same text posted twice (reposts, copies) is flagged, not counted twice
     for p in posts:
         if (p.platform, p.post_id) in seen or not (period[0] <= p.created_at < period[1]):
             continue
@@ -336,6 +340,8 @@ def candidates(posts: Iterable[Post], g: pd.DataFrame, period: Tuple[pd.Timestam
         if best is None:
             continue
         sev, why = severity_hint(p.text)
+        key = " ".join(re.sub(r"https?://\S+|[@#]\w+", " ", p.text.lower()).split())
+        same = first_with_text.setdefault(key, p.post_id)
         local = p.created_at.tz_convert("Africa/Lagos").floor("min").isoformat()
         rows.append({
             "accept": "",
@@ -344,7 +350,8 @@ def candidates(posts: Iterable[Post], g: pd.DataFrame, period: Tuple[pd.Timestam
             "time_precision": "hour", "place_text": best["name"], "lat": round(float(best["lat"]), 5),
             "lon": round(float(best["lon"]), 5), "location_precision": best["precision"], "severity": sev,
             "quality": "low",
-            "notes": "From a social post; time is when it was posted; place and severity suggested from the text, check both.",
+            "notes": "From a social post; time is when it was posted; place and severity suggested from the text, check both."
+                     + ("" if same == p.post_id else f" Same text as post {same}: probably a copy, count it once."),
             "post_text": p.text[:400], "matched_places": "; ".join(f"{m['name']} ({m['kind']})" for m in matches),
             "severity_reason": why, "platform": p.platform, "post_id": p.post_id,
         })

@@ -47,7 +47,7 @@ export function SectionTitle({ icon, children, right }: { icon?: IconName; child
   return (
     <View style={u.sectionRow}>
       {icon && <Icon name={icon} size={16} color={C.ink2} />}
-      <Text style={u.section}>{children}</Text>
+      <Text style={u.section} accessibilityRole="header">{children}</Text>
       {right}
     </View>
   );
@@ -61,7 +61,8 @@ export function Button({ label, onPress, icon, kind = "primary", disabled, busy 
     <Pressable onPress={onPress} disabled={disabled || busy} accessibilityRole="button" accessibilityState={{ disabled: !!disabled }}
                style={({ pressed }) => [u.btn, k.box, (disabled || busy) && u.btnOff, pressed && u.pressed]}>
       {icon && <Icon name={icon} size={18} color={k.fg} />}
-      <Text style={[u.btnText, { color: k.fg }]} numberOfLines={1}>{busy ? "Please wait…" : label}</Text>
+      {/* QA D-16: two lines rather than "Find my ar…" on 320–375 px screens */}
+      <Text style={[u.btnText, { color: k.fg }]} numberOfLines={2}>{busy ? "Please wait…" : label}</Text>
     </Pressable>
   );
 }
@@ -106,9 +107,9 @@ export const u = StyleSheet.create({
   },
   sectionRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 },
   section: { fontSize: 13, fontWeight: "700", color: C.ink2, letterSpacing: 0.6, textTransform: "uppercase", flex: 1 },
-  btn: { flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", borderRadius: 14, paddingVertical: 13, paddingHorizontal: 16, minHeight: 48 },
+  btn: { flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", borderRadius: 14, paddingVertical: 12, paddingHorizontal: 12, minHeight: 48 },
   btnOff: { opacity: 0.45 },
-  btnText: { fontSize: 15.5, fontWeight: "700", flexShrink: 1 },
+  btnText: { fontSize: 15.5, fontWeight: "700", flexShrink: 1, textAlign: "center" },
   pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
   banner: { flexDirection: "row", gap: 10, alignItems: "flex-start", padding: 12, borderRadius: 14, borderWidth: 1 },
   bannerText: { flex: 1, fontSize: 14, lineHeight: 20 },

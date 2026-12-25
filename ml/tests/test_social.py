@@ -252,3 +252,20 @@ def test_threads_login_link_and_code_swap():
         return Resp({"access_token": "SHORT", "user_id": 1})
     assert social.threads_code_token("123", "SECRET", "https://example.org/cb", "AbC123", post) == "SHORT"
     assert sent["url"].endswith("/oauth/access_token") and sent["grant_type"] == "authorization_code"
+
+
+def test_qa_d15_water_in_houses_and_deaths_are_severity_3():
+    for t in ["Yaba flood: water in houses on Iwaya Road", "flood, water inside houses at Makoko",
+              "two people drowned in the Akoka flood", "a child was swept away by flood in Bariga"]:
+        assert social.severity_hint(t)[0] == 3, t
+
+
+def test_qa_d14_same_text_from_two_posts_is_flagged_as_a_copy():
+    g = gaz()
+    ps = [post("Flood at Yaba bus stop, water to the knee https://t.co/a", pid="10"),
+          post("Flood at Yaba bus stop, water to the knee https://t.co/b", t="2024-07-03 09:00", pid="11"),
+          post("Flood at Yaba bus stop again", t="2024-07-03 10:00", pid="12")]
+    c = social.candidates(ps, g, PERIOD).set_index("post_id")
+    assert "Same text" not in c.loc["10", "notes"]
+    assert "Same text as post 10" in c.loc["11", "notes"]
+    assert "Same text" not in c.loc["12", "notes"]

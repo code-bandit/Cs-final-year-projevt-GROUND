@@ -1,0 +1,274 @@
+[
+ {
+  "id": "API-001",
+  "name": "GET /public/outlook",
+  "expected": "200 JSON with levels",
+  "actual": "200, 1540 levels, issuedAt 2026-12-24T19:15:00+00:00",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "ML-001",
+  "name": "Outlook probabilities in [0,1]",
+  "expected": "all 0 ≤ p ≤ 1",
+  "actual": "1540 probabilities, min 0.006, max 0.6292",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "ML-002",
+  "name": "Outlook levels and confidence bands are valid labels",
+  "expected": "levels ⊂ 6 labels, confidence ⊂ 4 bands",
+  "actual": "0 bad levels, 0 bad bands",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "DB-001",
+  "name": "No duplicate (cell, hazard, date) in outlook",
+  "expected": "0 duplicates",
+  "actual": "0 duplicates",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "ML-003",
+  "name": "14-day outlook dates ordered, unique, contiguous",
+  "expected": "ascending, no gaps",
+  "actual": "14 days ['2026-12-25']…['2027-01-07']",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "ML-004",
+  "name": "Confidence band follows lead-time rule (final ≤1, medium ≤3, low ≤7, else very_low)",
+  "expected": "every day matches configs/experiment.yaml",
+  "actual": "0 mismatches",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "ML-005",
+  "name": "Amber/Red levels match documented probability cut-offs (0.5 / 0.8)",
+  "expected": "0 inconsistent",
+  "actual": "0 inconsistent",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "DB-002",
+  "name": "Every outlook level belongs to a known cell with centre coordinates",
+  "expected": "0 orphan cells, all cells have lat/lon",
+  "actual": "0 orphans, 0 cells without coords, 55 cells",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "DB-003",
+  "name": "Cell centres inside the pilot bounding box",
+  "expected": "all inside",
+  "actual": "0 outside",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "API-002",
+  "name": "Unknown language falls back to English",
+  "expected": "200, language en",
+  "actual": "200, en",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "API-003",
+  "name": "GET /public/cells",
+  "expected": "200 list",
+  "actual": "200, 55 cells",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "API-004",
+  "name": "GET /public/warnings",
+  "expected": "200 with notice",
+  "actual": "200",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "API-005",
+  "name": "Unsupported method (DELETE /public/outlook)",
+  "expected": "405",
+  "actual": "405",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "API-006",
+  "name": "Unknown route",
+  "expected": "404",
+  "actual": "404",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "API-007",
+  "name": "GET /health",
+  "expected": "200, database true",
+  "actual": "200 {\"meta\":{\"issueTime\":null,\"windowStart\":null,\"windowEnd\":null,\"modelVersion\":null,\"dataFreshness\":null,\"lastSuccessfulRu",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "SEC-001",
+  "name": "Health response leaks no internals",
+  "expected": "no secrets/stack traces",
+  "actual": "none found",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "API-010",
+  "name": "Advisor empty question",
+  "expected": "400, no stack trace",
+  "actual": "400 '{\"error\":\"ask a question of up to 500 characters\"}'",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "API-011",
+  "name": "Advisor 501-character question",
+  "expected": "400, no stack trace",
+  "actual": "400 '{\"error\":\"ask a question of up to 500 characters\"}'",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "API-012",
+  "name": "Advisor missing question field",
+  "expected": "400, no stack trace",
+  "actual": "400 '{\"error\":\"ask a question of up to 500 characters\"}'",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "API-013",
+  "name": "Advisor invalid JSON",
+  "expected": "400, no stack trace",
+  "actual": "400 ''",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "API-014",
+  "name": "Advisor wrong type (question: 123)",
+  "expected": "400, no stack trace",
+  "actual": "400 ''",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "API-015",
+  "name": "Advisor wrong content type",
+  "expected": "415 or 400",
+  "actual": "415",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "API-016",
+  "name": "Oversized request body (40 MB) to /public/reports",
+  "expected": "413 or 400, server stays up",
+  "actual": "413",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "AUTH-001",
+  "name": "Protected GET endpoints without sign-in",
+  "expected": "401 for all",
+  "actual": "{\"/metadata\": 401, \"/predictions\": 401, \"/warnings\": 401, \"/templates\": 401, \"/labels/review-queue\": 401, \"/reports\": 401, \"/reports/evidence.csv\": 401, \"/cells/x/predictions\": 401, \"/warnings/98e5cbd0-d809-4fc8-b355-bd015a7e7f23/events\": 401, \"/warnings/9f5d94c8-1a4f-48e7-b12d-efb73c285823/messages\": 401}",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "AUTH-002",
+  "name": "Protected POST endpoints without sign-in",
+  "expected": "401 for all",
+  "actual": "{\"/warnings/983adc84-c147-40c1-aec3-741460e657dd/activate\": 401, \"/warnings/e4001f2e-8d95-401a-a47d-ee2de2de3621/cancel\": 401, \"/reports/2b5b2ec6-9baf-400a-9c83-ee9b6f34b0fa/review\": 401, \"/labels/1/review\": 401}",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "AUTH-003",
+  "name": "Login with unknown user",
+  "expected": "401, empty body",
+  "actual": "401 ''",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "AUTH-004",
+  "name": "Committed Development credentials (operator/operator-dev)",
+  "expected": "401 on production; 200 only locally",
+  "actual": "401",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "AUTH-005",
+  "name": "Login with empty body {}",
+  "expected": "400 or 401, not 500",
+  "actual": "401",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "AUTH-006",
+  "name": "Login with null username/password",
+  "expected": "400 or 401, not 500",
+  "actual": "401",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "AUTH-007",
+  "name": "Login with malformed JSON",
+  "expected": "400",
+  "actual": "400",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "AUTH-008",
+  "name": "GET /auth/me without sign-in",
+  "expected": "401",
+  "actual": "401",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "AUTH-009",
+  "name": "Forged/tampered auth cookie",
+  "expected": "401",
+  "actual": "401",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "SEC-010",
+  "name": "CORS on public endpoints",
+  "expected": "any origin allowed by design (anonymous, no cookies)",
+  "actual": "ACAO=*, ACAC=None",
+  "status": "PASS",
+  "evidence": ""
+ },
+ {
+  "id": "SEC-011",
+  "name": "CORS on dashboard endpoints",
+  "expected": "no Access-Control-Allow-Origin",
+  "actual": "ACAO=None",
+  "status": "PASS",
+  "evidence": ""
+ }
+]

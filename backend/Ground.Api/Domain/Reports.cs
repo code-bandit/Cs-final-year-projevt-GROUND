@@ -56,7 +56,10 @@ public static class Reports
     {
         var sb = new StringBuilder("source_type,source_name,source_group,url,published_at,event_start,event_end,time_precision," +
                                    "place_text,lat,lon,location_precision,severity,quality,notes\n");
-        static string Q(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
+        // QA D-13: a field that starts with = + - @ (or tab / CR) is prefixed with ' so a spreadsheet shows it as text
+        // instead of running it as a formula.
+        static string Q(string s) =>
+            "\"" + (s.Length > 0 && "=+-@\t\r".Contains(s[0]) ? "'" + s : s).Replace("\"", "\"\"") + "\"";
         foreach (var r in rows)
             sb.AppendLine(string.Join(',', "other", "GROUND app", "resident_report", $"ground-report:{r.ReportId}",
                 r.ReceivedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ"), r.ObservedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ"), "",

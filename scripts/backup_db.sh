@@ -15,3 +15,6 @@ rows=$(sqlite3 "$out" "select (select count(*) from core_outlook_issues)||' outl
 gzip -f "$out"
 find "$DIR" -name 'ground-*.db.gz' -mtime +"$KEEP_DAYS" -delete
 echo "backup ok: $out.gz ($(du -h "$out.gz" | cut -f1); $rows)"
+# QA D-18: orphan-row check on the live database (SQLite has no foreign keys here). The backup is kept either way;
+# a non-zero exit marks ground-backup.service as failed so `systemctl --failed` shows it.
+"$(dirname "$0")/check_db.sh" "$DB"
