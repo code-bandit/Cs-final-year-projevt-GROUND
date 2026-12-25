@@ -173,6 +173,8 @@ public static class OutlookAdvisor
         sb.AppendLine(t.Basis(issued.ToOffset(TimeSpan.FromHours(1)).ToString("d MMM HH:mm", CultureInfo.InvariantCulture), versions));
         if (now - issued > Stale)
             sb.AppendLine(t.Old);
+        if (outlook.DataNotice is { } reduced)
+            sb.AppendLine(reduced);
         sb.Append(t.ChanceVsConfidence);
         var label = areas.Count == 1 ? areas[0].Label : null;
         var cell = areas.Count == 1 && areas[0].CellIds.Count == 1 ? areas[0].CellIds[0] : null;

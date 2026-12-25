@@ -342,6 +342,7 @@ function Outlook({ server, lang }: { server: string; lang: Language }) {
             less certain, shown by the dots.</Text>
         </Card>
       )}
+      {data?.dataNotice ? <Banner kind="warn" icon="alert-circle-outline">{data.dataNotice}</Banner> : null}
       {data?.notice ? <Banner kind="info">{data.notice}</Banner> : null}
     </ScrollView>
   );

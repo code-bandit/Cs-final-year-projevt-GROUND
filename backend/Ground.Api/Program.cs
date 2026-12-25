@@ -58,6 +58,10 @@ builder.Services.AddSingleton(sp => new PushLimiter(sp.GetRequiredService<TimePr
     builder.Configuration.GetValue("Push:PerClientPerHour", 20)));
 if (builder.Configuration.GetValue("Push:Enabled", true) && builder.Configuration.GetValue("Warnings:RunExpiryJob", true))
     builder.Services.AddHostedService<PushJob>();
+// QA D-02: brute-force protection for dashboard sign-in.
+builder.Services.AddSingleton(sp => new LoginLimiter(sp.GetRequiredService<TimeProvider>(),
+    builder.Configuration.GetValue("Auth:MaxFailuresPerUser", 5), builder.Configuration.GetValue("Auth:MaxFailuresPerClient", 20),
+    TimeSpan.FromMinutes(builder.Configuration.GetValue("Auth:FailureWindowMinutes", 15))));
 builder.Services.AddSingleton(sp => new AdvisorLimiter(sp.GetRequiredService<TimeProvider>(),
     builder.Configuration.GetValue("Advisor:PerClientPerHour", 30)));
 // The resident app (Expo) calls /public/* only; browsers need CORS for the Expo web build.

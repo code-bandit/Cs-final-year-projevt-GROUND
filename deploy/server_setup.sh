@@ -77,6 +77,27 @@ Persistent=true
 WantedBy=timers.target
 UNIT
 
+# QA D-08: nightly database backup (scripts/backup_db.sh), 14 days kept in /var/backups/ground.
+mkdir -p /var/backups/ground && chown "$OWNER" /var/backups/ground
+cat > /etc/systemd/system/ground-backup.service <<UNIT
+[Unit]
+Description=GROUND nightly database backup
+[Service]
+Type=oneshot
+User=$OWNER
+ExecStart=/opt/ground/scripts/backup_db.sh
+UNIT
+
+cat > /etc/systemd/system/ground-backup.timer <<UNIT
+[Unit]
+Description=Back up the GROUND database every night (02:30 UTC)
+[Timer]
+OnCalendar=*-*-* 02:30:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
+
 cat > /etc/caddy/Caddyfile <<CADDY
 $DOMAIN {
 	encode gzip
@@ -99,5 +120,6 @@ CADDY
 systemctl daemon-reload
 systemctl enable ground-api
 systemctl enable --now ground-outlook.timer
+systemctl enable --now ground-backup.timer
 systemctl reload caddy || systemctl restart caddy
 echo "Server ready. From the laptop: deploy/push.sh $OWNER@$DOMAIN"

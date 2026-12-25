@@ -59,12 +59,24 @@ public static class Endpoints
     public static void Map(WebApplication app)
     {
         // ---------------------------------------------------------------- auth
-        app.MapPost("/auth/login", async (LoginRequest req, GroundDb db, HttpContext http) =>
+        app.MapPost("/auth/login", async (LoginRequest req, GroundDb db, HttpContext http, LoginLimiter limiter, ILogger<LoginLimiter> log) =>
         {
-            var u = await db.Users.FindAsync(req.Username);
+            var client = http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            if (limiter.Blocked(req.Username, client))
+            {
+                log.LogWarning("sign-in refused (too many failures) for {User} from {Client}", req.Username, client);
+                http.Response.Headers.RetryAfter = ((int)limiter.Window.TotalSeconds).ToString();
+                return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+            }
+            var u = string.IsNullOrEmpty(req.Username) ? null : await db.Users.FindAsync(req.Username);
             var hasher = new PasswordHasher<AppUser>();
-            if (u is null || hasher.VerifyHashedPassword(u, u.PasswordHash, req.Password) == PasswordVerificationResult.Failed)
+            if (u is null || hasher.VerifyHashedPassword(u, u.PasswordHash, req.Password ?? "") == PasswordVerificationResult.Failed)
+            {
+                limiter.Failed(req.Username, client);
+                log.LogWarning("failed sign-in for {User} from {Client}", req.Username, client);
                 return Results.Unauthorized();
+            }
+            limiter.Succeeded(req.Username);
             var id = new ClaimsIdentity(new[] { new Claim(ClaimTypes.Name, u.Username), new Claim(ClaimTypes.Role, u.Role) },
                                         CookieAuthenticationDefaults.AuthenticationScheme);
             await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(id));

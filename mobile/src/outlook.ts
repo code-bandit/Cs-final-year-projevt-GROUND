@@ -15,6 +15,7 @@ export interface OutlookLevel {
 export interface Outlook {
   issuedAt: string | null; notice: string; language: Language;
   days: OutlookDay[]; cells: OutlookCell[]; levels: OutlookLevel[];
+  dataNotice?: string | null;   // set when tonight's outlook was made with reduced inputs (QA D-01)
 }
 
 export const LEVELS: Level[] = ["unknown", "none", "watch", "yellow", "amber", "red"];

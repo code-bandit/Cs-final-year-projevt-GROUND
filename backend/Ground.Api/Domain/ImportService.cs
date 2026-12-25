@@ -60,8 +60,12 @@ public class ImportService(GroundDb db, WarningService warnings, TimeProvider cl
     public async Task<(int predictions, int skipped, int drafts)> Import(RunFile run, CancellationToken ct = default)
     {
         foreach (var p in run.Predictions)
+        {
             if (!Categories.Contains(p.RiskCategory))
                 throw new InvalidDataException($"unknown risk_category {p.RiskCategory} for {p.CellId}");
+            if (p.Probability is { } pr && !(pr >= 0 && pr <= 1))       // also refuses NaN (QA D-07)
+                throw new InvalidDataException($"probability {pr} for {p.CellId} is outside 0–1");
+        }
         var hazard = run.Hazard ?? "flood";
         if (!Hazards.Contains(hazard))
             throw new InvalidDataException($"unknown hazard {hazard}");

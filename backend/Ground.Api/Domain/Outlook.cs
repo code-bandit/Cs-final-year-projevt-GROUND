@@ -25,6 +25,22 @@ public class OutlookService(GroundDb db, TimeProvider clock)
                  "wọ́n sì lè yí padà. Kì í ṣe ìkìlọ̀ ìjọba: ẹ tẹ̀lé LASEMA, NEMA àti NiMet.",
     };
 
+    /// <summary>Shown to residents when the evening job had to run with reduced inputs (QA D-01): the issue's notes
+    /// say so, e.g. observed satellite rainfall was unavailable and recent rain came from the forecast.</summary>
+    public static readonly Dictionary<string, string> ReducedData = new()
+    {
+        ["en"] = "This outlook was made without observed (satellite) rainfall for the past days: recent rain was estimated " +
+                 "from the forecast, so the levels are less reliable than usual.",
+        ["pcm"] = "Dem make this outlook without the rain wey satellite see for the past days: dem guess the rain wey don fall " +
+                  "from the forecast, so the levels no too sure like before.",
+        ["yo"] = "A ṣe àsọtẹ́lẹ̀ yìí láìsí òjò tí sátẹ́láìtì rí ní ọjọ́ díẹ̀ sẹ́yìn: a fojú díwọ̀n òjò tó ti rọ̀ láti inú " +
+                 "àsọtẹ́lẹ̀ ojú ọjọ́, nítorí náà àwọn ìpele kò dájú tó bí ti tẹ́lẹ̀.",
+    };
+
+    public static string? DataNotice(string? notes, string lang) =>
+        notes is not null && notes.Contains("antecedent rain from the forecast only", StringComparison.OrdinalIgnoreCase)
+            ? ReducedData[ReducedData.ContainsKey(lang) ? lang : "en"] : null;
+
     public record FileCell([property: JsonPropertyName("cell_id")] string CellId, [property: JsonPropertyName("lat")] double Lat,
                            [property: JsonPropertyName("lon")] double Lon, [property: JsonPropertyName("area")] string? Area = null);
     public record FileDay([property: JsonPropertyName("day")] int Day, [property: JsonPropertyName("date")] string Date,
@@ -62,6 +78,8 @@ public class OutlookService(GroundDb db, TimeProvider clock)
             if (l.Hazard is not ("flood" or "heat")) throw new InvalidDataException($"unknown hazard '{l.Hazard}'");
             if (!Levels.Contains(l.Level)) throw new InvalidDataException($"unknown level '{l.Level}'");
             if (!days.ContainsKey(l.Day)) throw new InvalidDataException($"level for day {l.Day}, which the file does not define");
+            if (l.Probability is { } pr && !(pr >= 0 && pr <= 1))       // also refuses NaN (QA D-07)
+                throw new InvalidDataException($"probability {pr} for {l.CellId} {l.Hazard} day {l.Day} is outside 0–1");
         }
         await using var tx = await db.Database.BeginTransactionAsync();
         var known = await db.Cells.ToDictionaryAsync(c => c.CellId);
@@ -101,8 +119,9 @@ public class OutlookService(GroundDb db, TimeProvider clock)
     public record CellDto(string CellId, string? Area, double? Lat, double? Lon);
     public record LevelDto(string CellId, string Hazard, string Date, string Level, string? Previous, float? Probability,
                            string Confidence, int LeadDays, bool OperatorWarning);
+    /// <param name="DataNotice">Set when the issue was made with reduced inputs (QA D-01); null otherwise.</param>
     public record OutlookDto(DateTimeOffset? IssuedAt, string Notice, string Language, List<DayDto> Days, List<CellDto> Cells,
-                             List<LevelDto> Levels);
+                             List<LevelDto> Levels, string? DataNotice = null);
 
     /// <summary>The latest issue's levels for windows not yet over, each with the level the previous issue gave the
     /// same window (null if it had none), raised to any active operator warning that overlaps the window.</summary>
@@ -136,6 +155,7 @@ public class OutlookService(GroundDb db, TimeProvider clock)
         }).ToList();
         var days = latest.GroupBy(l => l.Day).OrderBy(g => g.Key)
             .Select(g => g.First()).Select(l => new DayDto(l.Date, l.WindowStart, l.WindowEnd, l.LeadDays, l.Confidence)).ToList();
-        return new OutlookDto(issues[0].IssuedAt, Notice[language], language, days, cells, levels);
+        return new OutlookDto(issues[0].IssuedAt, Notice[language], language, days, cells, levels,
+                              DataNotice(issues[0].Notes, language));
     }
 }
