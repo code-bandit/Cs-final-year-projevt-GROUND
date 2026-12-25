@@ -1,7 +1,7 @@
 import { StatusBar } from "expo-status-bar";
 import * as Location from "expo-location";
-import { useCallback, useEffect, useState } from "react";
-import type { ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ComponentRef, ReactNode } from "react";
 import {
   ActivityIndicator, Image, Modal, Platform, Pressable, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Switch, Text, TextInput, View,
 } from "react-native";
@@ -33,9 +33,12 @@ const DEPTH: { value: 1 | 2 | 3; label: string; hint: string; colour: keyof type
   { value: 3, label: "Water in buildings", hint: "Water has entered homes or shops", colour: "red", icon: "home-outline" },
 ];
 const SUGGEST: Record<Language, string[]> = {
-  en: ["Is it safe to walk through flood water?", "What should I do in a heatwave?", "What does Amber mean?"],
-  pcm: ["E safe make I waka inside flood water?", "Wetin I go do when heat too much?", "Wetin Amber mean?"],
-  yo: ["Is it safe to walk through flood water?", "What should I do in a heatwave?", "What does Amber mean?"],
+  en: ["What is the flood risk in my area this week?", "Compare flood risk in Akoka and Yaba", "What do chance and confidence mean?",
+       "Is it safe to walk through flood water?", "What should I do in a heatwave?"],
+  pcm: ["Wetin be the flood risk for my area this week?", "Compare flood risk for Akoka and Yaba", "Wetin chance and confidence mean?",
+        "E safe make I waka inside flood water?", "Wetin I go do when heat too much?"],
+  yo: ["What is the flood risk in my area this week?", "Compare flood risk in Akoka and Yaba", "What do chance and confidence mean?",
+       "Is it safe to walk through flood water?", "What should I do in a heatwave?"],
 };
 const offline = (e: Error) => `Can't reach the GROUND server (${e.message}). Check your connection, or the address under About.`;
 const dayLabel = (iso: string, opts: Intl.DateTimeFormatOptions) =>
@@ -481,26 +484,44 @@ function Report({ server }: { server: string }) {
 
 // ---------------------------------------------------------------- ask
 
+interface Turn { id: number; q: string; a?: AdvisorAnswer; err?: string }
+
+/** Chat with the advisor (D-031, D-042). Outlook answers come from the stored outlook; the area an answer was
+ *  about is sent with the next question so follow-ups ("and the heat?") need no area. */
 function Ask({ server, lang }: { server: string; lang: Language }) {
   const [q, setQ] = useState("");
-  const [asked, setAsked] = useState("");
-  const [a, setA] = useState<AdvisorAnswer | null>(null);
-  const [err, setErr] = useState("");
+  const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
+  const [area, setArea] = useState<string | undefined>();
+  const [saved, setSaved] = useState<SavedCell | null>(null);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => { settings.cell().then(setSaved); }, []);
   const ask = (text = q) => {
     const t = text.trim();
-    if (!t) return;
-    setBusy(true); setErr(""); setA(null); setAsked(t); setQ("");
-    api.ask(server, t, lang).then(setA).catch((e: Error) => setErr(e.message)).finally(() => setBusy(false));
+    if (!t || busy) return;
+    const id = Date.now();
+    setBusy(true); setQ("");
+    setTurns((xs) => [...xs, { id, q: t }]);
+    api.ask(server, t, lang, { cellId: saved?.cellId, area })
+      .then((a) => {
+        if (a.area) setArea(a.area);
+        setTurns((xs) => xs.map((x) => (x.id === id ? { ...x, a } : x)));
+      })
+      .catch((e: Error) => setTurns((xs) => xs.map((x) => (x.id === id ? { ...x, err: e.message } : x))))
+      .finally(() => setBusy(false));
   };
+  const reset = () => { setTurns([]); setArea(undefined); };
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
-        {!asked && (
+      <ScrollView ref={scroll} contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled"
+                  onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
+        {turns.length === 0 ? (
           <Card style={{ alignItems: "center", paddingVertical: 24 }}>
             <View style={u.emptyIcon}><Icon name="chatbubbles" size={26} color={C.accent} /></View>
             <Text style={u.emptyTitle}>Ask GROUND</Text>
-            <Text style={[u.muted, { textAlign: "center" }]}>About staying safe in floods or heat, or about a GROUND warning.</Text>
+            <Text style={[u.muted, { textAlign: "center" }]}>
+              About your area's flood and heat outlook, staying safe in floods or heat, or a GROUND warning.
+            </Text>
             <View style={s.suggest}>
               {SUGGEST[lang].map((x) => (
                 <Pressable key={x} onPress={() => ask(x)} style={({ pressed }) => [s.suggestChip, pressed && u.pressed]} accessibilityRole="button">
@@ -509,22 +530,34 @@ function Ask({ server, lang }: { server: string; lang: Language }) {
               ))}
             </View>
           </Card>
-        )}
-        {asked ? <View style={s.bubbleMe}><Text style={s.bubbleMeText}>{asked}</Text></View> : null}
-        {busy && <View style={s.bubbleBot}><ActivityIndicator color={C.accent} /></View>}
-        {err ? <Banner kind="error">{err}</Banner> : null}
-        {a && (
-          <View style={s.bubbleBot}>
-            <Text style={s.message}>{a.answer}</Text>
-            {a.sources.length > 0 && (
-              <View style={s.metaRow}>
-                <Icon name="book-outline" size={14} color={C.muted} />
-                <Text style={[s.small, { flex: 1 }]}>{a.sources.map((x) => x.title).join(" · ")}</Text>
-              </View>
-            )}
-            <Text style={s.small}>{a.notice}</Text>
+        ) : (
+          <View style={s.chatTop}>
+            <Text style={[s.small, { flex: 1 }]}>{area ? `Talking about: ${area}` : saved ? `Your area: ${saved.area}` : ""}</Text>
+            <Pressable onPress={reset} style={s.newChat} accessibilityRole="button" accessibilityLabel="New chat">
+              <Icon name="refresh" size={15} color={C.accent} />
+              <Text style={s.newChatText}>New chat</Text>
+            </Pressable>
           </View>
         )}
+        {turns.map((t) => (
+          <View key={t.id} style={{ gap: 10 }}>
+            <View style={s.bubbleMe}><Text style={s.bubbleMeText}>{t.q}</Text></View>
+            {t.err ? <Banner kind="error">{t.err}</Banner> : !t.a ? (
+              <View style={s.bubbleBot}><ActivityIndicator color={C.accent} /></View>
+            ) : (
+              <View style={s.bubbleBot}>
+                <Text style={s.message}>{t.a.answer}</Text>
+                {t.a.sources.length > 0 && (
+                  <View style={s.metaRow}>
+                    <Icon name={t.a.engine === "outlook" ? "calendar-outline" : "book-outline"} size={14} color={C.muted} />
+                    <Text style={[s.small, { flex: 1 }]}>{t.a.sources.map((x) => x.title).join(" · ")}</Text>
+                  </View>
+                )}
+                <Text style={s.small}>{t.a.notice}</Text>
+              </View>
+            )}
+          </View>
+        ))}
       </ScrollView>
       <View style={s.composer}>
         <TextInput style={s.composerInput} multiline maxLength={500} value={q} onChangeText={setQ}
@@ -665,6 +698,9 @@ const s = StyleSheet.create({
   bubbleMe: { alignSelf: "flex-end", maxWidth: "85%", backgroundColor: C.accent, borderRadius: 18, borderBottomRightRadius: 6, paddingVertical: 10, paddingHorizontal: 14 },
   bubbleMeText: { color: "#fff", fontSize: 16, lineHeight: 22 },
   bubbleBot: { alignSelf: "flex-start", maxWidth: "92%", backgroundColor: "#fff", borderRadius: 18, borderBottomLeftRadius: 6, padding: 14, gap: 8, borderWidth: 1, borderColor: C.line },
+  chatTop: { flexDirection: "row", alignItems: "center", gap: 8 },
+  newChat: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 10, backgroundColor: C.accentSoft },
+  newChatText: { color: C.accent, fontSize: 13, fontWeight: "600" },
   composer: { flexDirection: "row", alignItems: "flex-end", gap: 8, padding: 10, backgroundColor: "#fff", borderTopWidth: 1, borderTopColor: C.line },
   composerInput: { flex: 1, maxHeight: 110, minHeight: 44, backgroundColor: C.bg, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 11, fontSize: 16, color: C.ink },
   send: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },

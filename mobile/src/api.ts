@@ -39,8 +39,10 @@ export interface AdvisorAnswer {
   sources: { title: string; file: string }[];
   generated: boolean;
   notice: string;
-  engine?: "intent" | "search" | "none" | "local" | "claude";
+  engine?: "intent" | "search" | "none" | "local" | "claude" | "outlook";
   intent?: string | null;
+  area?: string | null;       // the area an outlook answer was about, kept for follow-up questions
+  cellId?: string | null;
 }
 
 // The web app is served by the same server as the API (under /app, API under /api), so it defaults to its own site.
@@ -71,8 +73,10 @@ export const api = {
   unsubscribe: (base: string, token: string) =>
     call<{ removed: boolean }>(base, "/public/push/unsubscribe", { method: "POST", body: JSON.stringify({ token }) }),
   outlook: (base: string, lang: Language) => call<Outlook>(base, `/public/outlook?lang=${lang}`),
-  ask: (base: string, question: string, language: Language) =>
-    call<AdvisorAnswer>(base, "/public/advisor", { method: "POST", body: JSON.stringify({ question, language }) }),
+  /** cellId: the resident's saved area; area: the area the conversation is about (for follow-up questions). */
+  ask: (base: string, question: string, language: Language, ctx: { cellId?: string; area?: string } = {}) =>
+    call<AdvisorAnswer>(base, "/public/advisor",
+      { method: "POST", body: JSON.stringify({ question, language, cellId: ctx.cellId, area: ctx.area }) }),
 };
 
 export const lagosTime = (iso: string | null) =>

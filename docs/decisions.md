@@ -46,6 +46,7 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 | D-039 | Evaluation protocol frozen; single hold-out run | proposed (team unlocked the hold-out 2026-12-22) |
 | D-040 | Active-learning simulation and expert panel for the advisor | proposed (2026-12-22); panel ratings pending |
 | D-041 | Heat alarms only for heat Warnings with probability ≥ 0.2 | proposed (team chose 2026-12-22) |
+| D-042 | Ask answers outlook questions from the stored outlook records, not a language model; LoRA fine-tuning deferred | proposed (2026-12-24) |
 
 ---
 
@@ -419,4 +420,17 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 
   The team accepted missing about 1 in 5 dangerous windows for about 6× fewer alarms.
 - **Not a change to the evaluation:** this is an alarm setting after the levels are issued. The models, the levels and `reports/holdout.md` are unchanged, and the hold-out was not used to pick the number.
+
+## D-042 Grounded outlook answers in Ask; fine-tuning deferred — proposed (2026-12-24)
+- **Why:** the team's chatbot specification ("GROUND Climate Intelligence Assistant") asks Ask to explain an area's flood and heat outlook from the real prediction records, with follow-up questions, and never to invent results. Before this, Ask only gave reviewed safety answers and pointed to the Outlook tab.
+- **Decision (first milestone of the specification):** questions about an area's outlook are answered by `Domain/OutlookAdvisor.cs` from the latest stored 14-day outlook, using fixed sentence templates in English, Pidgin and Yoruba. No language model writes these answers.
+  - **Recognises:** area names in the question ("Akoka" means all its map cells, "Akoka South" one cell), flood or heat, comparisons of two areas, "why", and questions on what chance and confidence mean. "My area" uses the area saved on the phone.
+  - **Each answer gives:** the first day's level, the highest level in the next 14 days, the Warning days, the number of Watch days, the chance and the confidence band, the outlook's issue time and model version, and operator warnings.
+  - **Safeguards from the specification:** an outlook older than 36 hours is flagged as out of date; no outlook means it says so; chance (the model's probability) and confidence (how settled the forecast is for that lead) are always explained as different things; "why" uses the latest daily prediction's SHAP drivers if there is one, otherwise it says the outlook does not store reasons and gives the general drivers, labelled as general.
+  - **Safety first:** emergency questions (water entering the house, heat stroke, electricity, emergency numbers) keep the reviewed safety answers even when an area is named, and advice questions without an area keep the reviewed answers.
+  - **Follow-ups:** the app sends back the area of the last answer, so "and the heat?" needs no area. The server keeps no conversation (no personal data stored).
+  - **App:** Ask is now a chat with history, a "New chat" button, the area being discussed, and outlook suggestions.
+  - Pidgin and Yoruba template wording is marked as not yet checked, until a reviewer approves it.
+- **Not done, and why:** LoRA fine-tuning of an open model (Qwen 2.5 1.5B, Llama 3.2 1B or Gemma 3 1B). The live server has under 1 GB of memory and no GPU, the development Mac is Intel with 16 GB, and there is no budget for paid APIs. The optional local-model mode (Ollama, D-031) remains for machines that can run one. Fine-tuning, and evaluating it on held-out questions, is future work.
+- **Tests:** `OutlookAdvisorTests` on the real 22 Dec 2026 outlook and the real area names (area, follow-up, out-of-date, comparison, why, concept, unknown area, Pidgin, and safety questions staying with reviewed answers).
 

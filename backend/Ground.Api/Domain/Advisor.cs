@@ -9,13 +9,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Ground.Api.Domain;
 
-public record AdvisorRequest(string Question, string? Language, string? CellId);
+/// <param name="Area">The area the conversation is about (follow-up questions), from the last answer.</param>
+public record AdvisorRequest(string Question, string? Language, string? CellId, string? Area = null);
 public record AdvisorSource(string Title, string File);
 
 /// <param name="Engine">intent (trained model, reviewed answer), search (passage search, reviewed answer),
-/// none (nothing matched), local (open model on our server) or claude.</param>
+/// none (nothing matched), local (open model on our server), claude, or outlook (built from the stored outlook, D-042).</param>
 public record AdvisorAnswer(string Answer, string Language, List<AdvisorSource> Sources, bool Generated, string Notice,
-                            string Engine = "intent", string? Intent = null, double? Confidence = null);
+                            string Engine = "intent", string? Intent = null, double? Confidence = null,
+                            string? Area = null, string? CellId = null);
 
 public record Passage(string File, string Title, string Text, string? Id = null);
 
@@ -179,6 +181,9 @@ public class AdvisorService(AdvisorKnowledge kb, AdvisorAnswers answers, GroundD
         var lang = LanguageNames.ContainsKey(req.Language ?? "") ? req.Language! : "en";
         var question = Reports.Mask(req.Question);
         var match = answers.Model?.Predict(question);
+        // Outlook questions are answered from the stored outlook records, never generated (D-042).
+        if (await OutlookAdvisor.TryAnswer(db, clock, question, lang, req, match, ct) is { } fromOutlook)
+            return fromOutlook;
         var warnings = await ActiveWarnings(req.CellId, lang, ct);
         var reviewed = Reviewed(question, match, warnings, lang);
 
