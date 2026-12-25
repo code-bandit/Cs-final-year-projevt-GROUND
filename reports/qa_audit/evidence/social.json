@@ -1,0 +1,87 @@
+{
+ "cases": [
+  {
+   "case": "true",
+   "expected": "should be candidate",
+   "candidate": true,
+   "severity": 2,
+   "quality": "low",
+   "stored_text": "Flood at Yaba Bus Stop, water up to the knee, cars cannot pass"
+  },
+  {
+   "case": "false_report",
+   "expected": "candidate; reviewer must reject",
+   "candidate": true,
+   "severity": 1,
+   "quality": "low",
+   "stored_text": "Yaba Bus Stop completely flooded, everyone swim!!! (it is sunny, joke)"
+  },
+  {
+   "case": "old_report",
+   "expected": "excluded: outside period",
+   "candidate": false,
+   "severity": null,
+   "quality": null,
+   "stored_text": "Flood at Yaba Bus Stop again, water everywhere"
+  },
+  {
+   "case": "other_city",
+   "expected": "excluded: no pilot place",
+   "candidate": false,
+   "severity": null,
+   "quality": null,
+   "stored_text": "Flooding in Wuse Abuja, water in houses"
+  },
+  {
+   "case": "sarcasm",
+   "expected": "candidate; reviewer must reject",
+   "candidate": true,
+   "severity": 1,
+   "quality": "low",
+   "stored_text": "Wow Yaba so flooded you could row a boat to work lol, just kidding it's dry"
+  },
+  {
+   "case": "unrelated_rain",
+   "expected": "excluded: no flood term",
+   "candidate": false,
+   "severity": null,
+   "quality": null,
+   "stored_text": "I love the sound of rain in Yaba"
+  },
+  {
+   "case": "duplicate",
+   "expected": "flagged or grouped as duplicate",
+   "candidate": true,
+   "severity": 2,
+   "quality": "low",
+   "stored_text": "Flood at Yaba Bus Stop, water up to the knee, cars cannot pass"
+  },
+  {
+   "case": "wrong_place",
+   "expected": "candidate; reviewer must reject",
+   "candidate": true,
+   "severity": 1,
+   "quality": "low",
+   "stored_text": "Flood at Yaba Bus Stop in Ibadan, water in houses"
+  },
+  {
+   "case": "misleading",
+   "expected": "candidate with low quality; reviewer must check",
+   "candidate": true,
+   "severity": 1,
+   "quality": "low",
+   "stored_text": "Herbert Macaulay Way flooded, 200 people dead"
+  },
+  {
+   "case": "pii",
+   "expected": "masked",
+   "candidate": true,
+   "severity": 1,
+   "quality": "low",
+   "stored_text": "Flood at Yaba Bus Stop, call me [phone] or [email] @user [link]"
+  }
+ ],
+ "auto_accepted_without_review": 0,
+ "duplicate_texts_in_queue": 1,
+ "all_candidates_quality_low": true
+}

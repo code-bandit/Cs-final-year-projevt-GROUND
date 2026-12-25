@@ -1,0 +1,20 @@
+FAIL-001 malformed JSON:
+Unhandled exception. System.Text.Json.JsonException: 'b' is an invalid start of a property name. Expected a '"'. Path: $ | LineNumber: 0 | BytePositionInLine: 5
+ ---> System.Text.Json.JsonReaderException: 'b' is an invalid start of a property name. Expected a '"'. LineNumber: 0 | BytePositionInLine: 56.
+  issues now: 1 levels: 1540 bad p: 0
+FAIL-002 unknown level 'purple':
+Unhandled exception. System.IO.InvalidDataException: unknown level 'purple'
+  issues now: 1 levels: 1540 bad p: 0
+FAIL-003 probability 1.7:
+imported outlook /private/tmp/claude-501/s/486846692262/scratchpad/qa/bad3.json
+  issues now: 2 levels: 3080 bad p: 1
+FAIL-004 level for undefined day 99:
+this outlook issue was already imported
+  issues now: 2 levels: 3080 bad p: 1
+FAIL-004 level for undefined day 99 (new issue time):
+      System.ArgumentException: Couldn't set data source (Parameter 'data source')
+  issues now: 2 (unchanged = rolled back)
+  rerun with sqlite provider: Unhandled exception. System.IO.InvalidDataException: level for day 99, which the file does not define; issues now: 2
+FAIL-010 restart: reports before 10, after restart 10; outlook levels served after restart: 1320
+FAIL-011 database cannot be opened at startup: 
+FAIL-011 database cannot be opened at startup: HTTP 000; log: Unhandled exception. Microsoft.Data.Sqlite.SqliteException (0x80004005): SQLite Error 14: 'unable to open database file'.; exit 134

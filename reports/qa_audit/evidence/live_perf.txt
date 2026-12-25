@@ -1,0 +1,7 @@
+/ n=15 median=0.446531s max=1.436661s bytes_compressed=502 bytes_raw=502
+/app/ n=15 median=0.653077s max=1.685888s bytes_compressed=749 bytes_raw=1568
+/api/public/outlook n=15 median=1.481463s max=2.630217s bytes_compressed=14681 bytes_raw=284648
+/api/public/cells n=15 median=0.537650s max=1.470509s bytes_compressed=1001 bytes_raw=4700
+outlook: no compression
+203820 /usr/bin/dotnet Ground.Api.dll --urls http://127.0.0.1:5080
+ 05:18:28 up 2 days, 22:55,  1 user,  load average: 0.09, 0.13, 0.09

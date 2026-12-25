@@ -1,0 +1,31 @@
+integrity: ok
+fk violations:        0
+declared FKs:
+  core_cells: 0
+  core_outlook_issues: 0
+  sqlite_sequence: 0
+  core_outlook_levels: 0
+  core_prediction_runs: 0
+  core_predictions: 0
+  labels_labels: 0
+  review_citizen_reports: 0
+  review_comprehension_tests: 0
+  review_push_subscriptions: 0
+  review_template_approvals: 0
+  review_users: 0
+  review_warning_events: 0
+  review_warnings: 0
+prob out of range: 
+dup outlook rows: 
+levels without cell: 
+unique indexes:
+IX_core_outlook_issues_IssuedAt|core_outlook_issues
+IX_core_outlook_levels_IssueId_CellId_Hazard_Day|core_outlook_levels
+IX_core_predictions_CellId_Hazard_IssueTime_ModelVersion|core_predictions
+IX_labels_labels_CellId_WindowStart_Hazard_Method_ProtocolVersion|labels_labels
+IX_review_template_approvals_TemplateId_Language_TextHash_Reviewer|review_template_approvals
+one_active_warning|review_warnings
+one_draft_warning|review_warnings
+prob out of range: 0
+levels without cell: 0
+levels without issue: 0

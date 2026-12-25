@@ -1,0 +1,88 @@
+{
+ "small-mobile": {
+  "scrollWidth": 320,
+  "viewport": 320,
+  "horizontalScroll": false,
+  "overflowing": [
+   "DIV"
+  ],
+  "imgsWithoutAlt": 0,
+  "unnamedControls": 0,
+  "unlabelledInputs": 0,
+  "tinyTargets": 0,
+  "headings": 2,
+  "lang": "en",
+  "title": "GROUND · Operations dashboard"
+ },
+ "mobile": {
+  "scrollWidth": 375,
+  "viewport": 375,
+  "horizontalScroll": false,
+  "overflowing": [
+   "DIV"
+  ],
+  "imgsWithoutAlt": 0,
+  "unnamedControls": 0,
+  "unlabelledInputs": 0,
+  "tinyTargets": 0,
+  "headings": 2,
+  "lang": "en",
+  "title": "GROUND · Operations dashboard"
+ },
+ "large-mobile": {
+  "scrollWidth": 430,
+  "viewport": 430,
+  "horizontalScroll": false,
+  "overflowing": [
+   "DIV"
+  ],
+  "imgsWithoutAlt": 0,
+  "unnamedControls": 0,
+  "unlabelledInputs": 0,
+  "tinyTargets": 0,
+  "headings": 2,
+  "lang": "en",
+  "title": "GROUND · Operations dashboard"
+ },
+ "tablet": {
+  "scrollWidth": 768,
+  "viewport": 768,
+  "horizontalScroll": false,
+  "overflowing": [
+   "DIV"
+  ],
+  "imgsWithoutAlt": 0,
+  "unnamedControls": 0,
+  "unlabelledInputs": 0,
+  "tinyTargets": 0,
+  "headings": 2,
+  "lang": "en",
+  "title": "GROUND · Operations dashboard"
+ },
+ "laptop": {
+  "scrollWidth": 1366,
+  "viewport": 1366,
+  "horizontalScroll": false,
+  "overflowing": [],
+  "imgsWithoutAlt": 0,
+  "unnamedControls": 0,
+  "unlabelledInputs": 0,
+  "tinyTargets": 0,
+  "headings": 2,
+  "lang": "en",
+  "title": "GROUND · Operations dashboard"
+ },
+ "desktop": {
+  "scrollWidth": 1920,
+  "viewport": 1920,
+  "horizontalScroll": false,
+  "overflowing": [],
+  "imgsWithoutAlt": 0,
+  "unnamedControls": 0,
+  "unlabelledInputs": 0,
+  "tinyTargets": 0,
+  "headings": 2,
+  "lang": "en",
+  "title": "GROUND · Operations dashboard"
+ }
+}

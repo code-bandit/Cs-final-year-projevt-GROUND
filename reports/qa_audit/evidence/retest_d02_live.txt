@@ -1,0 +1,9 @@
+D-02 retest on live, username qa-retest-1798176933 (does not exist):
+  attempt 1: 401
+  attempt 2: 401
+  attempt 3: 401
+  attempt 4: 401
+  attempt 5: 401
+  attempt 6: 429
+  attempt 7: 429
+  Retry-After: retry-after: 900

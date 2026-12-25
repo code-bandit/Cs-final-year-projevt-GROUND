@@ -1,0 +1,15 @@
+
+tests/test_terrain.py::test_hand_is_zero_in_the_valley_and_grows_up_the_sides
+tests/test_terrain.py::test_slope_of_the_valley_sides
+tests/test_terrain.py::test_pixels_are_assigned_to_the_cell_containing_their_centre
+  /Users/emerie/Desktop/project 2026/ground/ml/.venv/lib/python3.10/site-packages/pysheds/sgrid.py:904: DeprecationWarning: `in1d` is deprecated. Use `np.isin` instead.
+    invalid_cells = ~np.in1d(fdir.ravel(), dirmap).reshape(fdir.shape)
+
+tests/test_terrain.py::test_hand_is_zero_in_the_valley_and_grows_up_the_sides
+tests/test_terrain.py::test_slope_of_the_valley_sides
+tests/test_terrain.py::test_pixels_are_assigned_to_the_cell_containing_their_centre
+  /Users/emerie/Desktop/project 2026/ground/ml/.venv/lib/python3.10/site-packages/pysheds/sgrid.py:1325: DeprecationWarning: `in1d` is deprecated. Use `np.isin` instead.
+    invalid_cells = ~np.in1d(fdir.ravel(), dirmap).reshape(fdir.shape)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+257 passed, 12 warnings in 48.88s

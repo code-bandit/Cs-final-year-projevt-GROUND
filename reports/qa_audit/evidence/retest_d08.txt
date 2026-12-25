@@ -1,0 +1,5 @@
+D-08 retest:
+integrity: ok
+saved ~/ground-backups/ground-20261225T0536Z.db.gz
+restore test: integrity ok, 7700 outlook levels, 2 users
+restored server serves outlook: 2026-12-24T19:15:00+00:00 1540 levels

@@ -1,0 +1,9 @@
+== /
+HTTP/2 200 
+server: Caddy
+== /app/
+HTTP/2 200 
+server: Caddy
+== /api/public/outlook
+HTTP/2 405 
+server: Kestrel

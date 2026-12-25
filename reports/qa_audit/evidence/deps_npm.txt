@@ -1,0 +1,19 @@
+== npm audit web (production deps)
+{'info': 0, 'low': 9, 'moderate': 9, 'high': 21, 'critical': 1, 'total': 40}
+  @jest/core low jest-config
+  @svgr/plugin-svgo high svgo
+  @svgr/webpack high @svgr/plugin-svgo
+  @tootallnate/once low @tootallnate/once vulnerable to Incorrect Control Flow Scoping
+  bfj high jsonpath
+  css-minimizer-webpack-plugin moderate cssnano
+  css-select high css-what
+  css-what moderate css-what accepts and re-emits raw CSS structural delimiters in selectors (scope-escape / CSS injection in consumers)
+  cssnano moderate cssnano-preset-default
+  cssnano-preset-default moderate postcss-svgo
+  domutils high domutils: Many nodes from deeply nested or wide documents cause excessive CPU use in removeSubsets()
+  html-webpack-plugin moderate pretty-error
+== npm audit mobile (production deps)
+{'info': 0, 'low': 0, 'moderate': 3, 'high': 0, 'critical': 0, 'total': 3}
+  @expo/fingerprint moderate minimatch
+  expo moderate @expo/fingerprint
+  minimatch moderate minimatch has potential denial of service via globparts amplification

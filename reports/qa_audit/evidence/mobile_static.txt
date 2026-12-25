@@ -1,0 +1,2 @@
+tsc OK
+lint exit 0
