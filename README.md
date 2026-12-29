@@ -14,7 +14,7 @@ Complete system for team testing (2026-12-20). **To try it, follow `docs/testing
 
 | What | Where |
 |---|---|
-| Android app (APK, v1.0.6, 70 MB) | [Download](https://expo.dev/artifacts/eas/RKZaN07-kTXp5oC0n-mtSm6A41l9MuKWON9ZR17AqrM.apk). Open the link on an Android phone, tap the file and allow installs from the browser when asked. |
+| Android app (APK, v1.0.7, 73 MB) | [Download](https://expo.dev/artifacts/eas/LiwfSsrabyxy9DNfpEZ2c-WRY1LAzM6buvm3Z1Y1MVE.apk). Open the link on an Android phone, tap the file and allow installs from the browser when asked. |
 | Resident web app (iPhone or Android) | https://ground-run-yaba.denmarkeast.cloudapp.azure.com/app/ (in the browser, "Add to Home screen") |
 | Review dashboard | https://ground-run-yaba.denmarkeast.cloudapp.azure.com/ |
 

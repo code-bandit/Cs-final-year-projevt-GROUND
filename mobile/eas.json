@@ -4,6 +4,7 @@
     "preview": {
       "distribution": "internal",
       "android": { "buildType": "apk" },
+      "autoIncrement": true,
       "env": { "EXPO_PUBLIC_API_URL": "https://ground-run-yaba.denmarkeast.cloudapp.azure.com/api" }
     },
     "production": {}
