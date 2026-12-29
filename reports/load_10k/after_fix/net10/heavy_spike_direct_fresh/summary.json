@@ -1,0 +1,170 @@
+{
+ "meta": {
+  "base": "http://127.0.0.1:5099",
+  "users_per_phase": 10000,
+  "started": "2026-12-29 02:44:41 -0600",
+  "cells": 55,
+  "rss_start_mb": 134.87890625,
+  "recovery": {
+   "health_status": 200,
+   "ms": 6.7
+  },
+  "rss_end_mb": 223.90625,
+  "finished": "2026-12-29 02:45:47 -0600"
+ },
+ "phases": {
+  "spike": {
+   "users": 10000,
+   "duration_s": 64.5,
+   "requests": 42507,
+   "avg_rps": 659.2,
+   "peak_rps_1s": 5430,
+   "sessions_all_ok": 4868,
+   "overall": {
+    "requests": 42507,
+    "ok": 27477,
+    "codes": {
+     "200": 27477,
+     "503": 2147,
+     "ClientConnectorError:EADDRNOTAVAIL": 3558,
+     "timeout": 6092,
+     "ClientOSError:ECONNRESET": 3233
+    },
+    "p50_ms": 5765.5,
+    "p95_ms": 29841.0,
+    "p99_ms": 31352.9,
+    "max_ms": 31409.1,
+    "mean_ms": 10362.1
+   },
+   "by_step": {
+    "alerts_on": {
+     "requests": 1410,
+     "ok": 1166,
+     "codes": {
+      "200": 1166,
+      "503": 244
+     },
+     "p50_ms": 2806.0,
+     "p95_ms": 13133.7,
+     "p99_ms": 16795.4,
+     "max_ms": 17175.4,
+     "mean_ms": 4379.9
+    },
+    "alerts_vapid": {
+     "requests": 573,
+     "ok": 495,
+     "codes": {
+      "200": 495,
+      "503": 78
+     },
+     "p50_ms": 1903.9,
+     "p95_ms": 11702.9,
+     "p99_ms": 14125.9,
+     "max_ms": 14266.6,
+     "mean_ms": 2701.4
+    },
+    "ask": {
+     "requests": 3552,
+     "ok": 2686,
+     "codes": {
+      "200": 2686,
+      "503": 866
+     },
+     "p50_ms": 5707.2,
+     "p95_ms": 16460.8,
+     "p99_ms": 16817.6,
+     "max_ms": 17147.4,
+     "mean_ms": 5482.0
+    },
+    "ask_followup": {
+     "requests": 1448,
+     "ok": 1154,
+     "codes": {
+      "200": 1154,
+      "503": 294
+     },
+     "p50_ms": 674.0,
+     "p95_ms": 6674.7,
+     "p99_ms": 8285.3,
+     "max_ms": 12967.4,
+     "mean_ms": 1510.3
+    },
+    "open_cells": {
+     "requests": 10000,
+     "ok": 5596,
+     "codes": {
+      "200": 5596,
+      "503": 109,
+      "ClientConnectorError:EADDRNOTAVAIL": 1187,
+      "timeout": 2031,
+      "ClientOSError:ECONNRESET": 1077
+     },
+     "p50_ms": 14946.1,
+     "p95_ms": 29976.7,
+     "p99_ms": 31370.3,
+     "max_ms": 31409.1,
+     "mean_ms": 15328.6
+    },
+    "open_outlook": {
+     "requests": 10000,
+     "ok": 5598,
+     "codes": {
+      "503": 109,
+      "200": 5598,
+      "ClientConnectorError:EADDRNOTAVAIL": 1185,
+      "timeout": 2030,
+      "ClientOSError:ECONNRESET": 1078
+     },
+     "p50_ms": 14940.8,
+     "p95_ms": 29976.2,
+     "p99_ms": 31371.9,
+     "max_ms": 31408.2,
+     "mean_ms": 15323.1
+    },
+    "open_warnings": {
+     "requests": 10000,
+     "ok": 5596,
+     "codes": {
+      "200": 5596,
+      "503": 109,
+      "ClientConnectorError:EADDRNOTAVAIL": 1186,
+      "timeout": 2031,
+      "ClientOSError:ECONNRESET": 1078
+     },
+     "p50_ms": 14947.4,
+     "p95_ms": 29976.6,
+     "p99_ms": 31370.9,
+     "max_ms": 31408.5,
+     "mean_ms": 15332.8
+    },
+    "refresh": {
+     "requests": 4996,
+     "ok": 4734,
+     "codes": {
+      "200": 4734,
+      "503": 262
+     },
+     "p50_ms": 2.8,
+     "p95_ms": 4439.2,
+     "p99_ms": 5395.8,
+     "max_ms": 14044.8,
+     "mean_ms": 795.4
+    },
+    "report": {
+     "requests": 528,
+     "ok": 452,
+     "codes": {
+      "200": 452,
+      "503": 76
+     },
+     "p50_ms": 6.9,
+     "p95_ms": 7365.4,
+     "p99_ms": 12996.0,
+     "max_ms": 16585.1,
+     "mean_ms": 1512.7
+    }
+   },
+   "bytes_served_mb": 2038.0
+  }
+ }
+}

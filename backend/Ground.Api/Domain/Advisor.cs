@@ -152,7 +152,7 @@ public class AdvisorAnswers
 /// from the same reviewed passages and active warnings, and fall back to the reviewed answer on any failure.
 /// </summary>
 public class AdvisorService(AdvisorKnowledge kb, AdvisorAnswers answers, GroundDb db, TimeProvider clock, IConfiguration config,
-                            IHttpClientFactory http, ILogger<AdvisorService> log)
+                            IHttpClientFactory http, ILogger<AdvisorService> log, OutlookCache? outlookCache = null)
 {
     public const string Notice = "Answers come from GROUND's safety notes, which are still being checked. " +
                                  "Not official advice: in an emergency call 112 or 767.";
@@ -185,7 +185,7 @@ public class AdvisorService(AdvisorKnowledge kb, AdvisorAnswers answers, GroundD
         if (OutlookAdvisor.AdviceIntent(question, match) is { } adviceIntent)
             match = new IntentMatch(adviceIntent, Math.Max(match?.P ?? 0, 0.9), true);
         // Outlook questions are answered from the stored outlook records, never generated (D-042).
-        else if (await OutlookAdvisor.TryAnswer(db, clock, question, lang, req, match, ct) is { } fromOutlook)
+        else if (await OutlookAdvisor.TryAnswer(db, clock, question, lang, req, match, ct, outlookCache) is { } fromOutlook)
             return fromOutlook;
         var warnings = await ActiveWarnings(req.CellId, lang, ct);
         var reviewed = Reviewed(question, match, warnings, lang);

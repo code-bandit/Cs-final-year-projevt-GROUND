@@ -15,6 +15,12 @@ public class OutlookService(GroundDb db, TimeProvider clock)
     public static readonly string[] Levels = ["unknown", "none", "watch", "yellow", "amber", "red"];
     public static int Rank(string level) => Math.Max(0, Array.IndexOf(Levels, level));
 
+    static long _imports;
+    /// <summary>Counts outlook and prediction imports made by this process, so <see cref="OutlookCache"/> sees new
+    /// issues and cells at once.</summary>
+    public static long Imports => Interlocked.Read(ref _imports);
+    public static void MarkImported() => Interlocked.Increment(ref _imports);
+
     public static readonly Dictionary<string, string> Notice = new()
     {
         ["en"] = "Automatic outlook from GROUND's research models, not checked by an operator. Days further ahead are less " +
@@ -112,6 +118,7 @@ public class OutlookService(GroundDb db, TimeProvider clock)
         }));
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+        MarkImported();
         return true;
     }
 
@@ -139,7 +146,9 @@ public class OutlookService(GroundDb db, TimeProvider clock)
         var now = clock.GetUtcNow();
         var cells = (await db.Cells.ToListAsync(ct)).OrderBy(c => c.CellId)
             .Select(c => new CellDto(c.CellId, c.AreaName, c.CentroidLat, c.CentroidLon)).ToList();
-        var issues = (await db.OutlookIssues.ToListAsync(ct)).OrderByDescending(i => i.IssuedAt).Take(2).ToList();
+        // Only the two newest issues, chosen in the database (issue times are stored as sortable numbers in SQLite);
+        // loading every issue grew by one row each night (load test 29 Dec 2026).
+        var issues = await db.OutlookIssues.OrderByDescending(i => i.IssuedAt).Take(2).ToListAsync(ct);
         if (issues.Count == 0)
             return new OutlookDto(null, Notice[language], language, [], cells, [], Risk: RiskBands.Current.Describe(language));
 

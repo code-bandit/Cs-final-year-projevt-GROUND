@@ -55,6 +55,22 @@ deploy/push.sh azureuser@<domain>
 It builds the API, the dashboard and the web app on the laptop, copies only what the server needs (never
 `.env` or raw data), installs the Python packages there, restarts the API and loads the current outlook.
 
+### Upgrading to .NET 10 (servers set up before 29 Dec 2026)
+
+The API now runs on .NET 10 (D-045). A server set up earlier has only .NET 8, and `push.sh` stops with a message until the new runtime is installed. Do this once, on the server, before the next `push.sh`:
+
+```bash
+. /etc/os-release && echo "$VERSION_ID"           # 24.04 or 22.04
+sudo apt-get update
+sudo apt-get install -y aspnetcore-runtime-10.0   # 24.04: in Ubuntu's own archive
+# 22.04 only, if the line above finds no package:
+#   sudo apt-get install -y software-properties-common && sudo add-apt-repository -y ppa:dotnet/backports
+#   sudo apt-get update && sudo apt-get install -y aspnetcore-runtime-10.0
+dotnet --list-runtimes                            # must list Microsoft.AspNetCore.App 10.x
+```
+
+Then run `deploy/push.sh` from the laptop as usual; it restarts the API on .NET 10. Leave .NET 8 installed until the new release has been checked. The Caddy keepalive line from D-044 is in `server_setup.sh` only: on an existing server, add the `transport http { keepalive 15s }` block to `/etc/caddy/Caddyfile` by hand and run `sudo systemctl reload caddy`.
+
 ## 4. Create the dashboard sign-ins (once per person)
 
 ```bash

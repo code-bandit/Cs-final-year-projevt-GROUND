@@ -168,22 +168,24 @@ public static class Endpoints
         }).RequireAuthorization();
 
         app.MapPost("/templates/{templateId}/{language}/review",
-            async (string templateId, string language, TemplateReviewRequest req, MessageService msgs, GroundDb db, ClaimsPrincipal user) =>
+            async (string templateId, string language, TemplateReviewRequest req, MessageService msgs, GroundDb db, OutlookCache cache, ClaimsPrincipal user) =>
             {
                 try
                 {
                     var a = await msgs.Review(templateId, language, user.Identity!.Name!, req.Decision, req.Comment ?? "");
+                    cache.Invalidate();                      // approved wording is shown in the public warnings
                     return Results.Ok(new Envelope<TemplateApproval>(await MetaFor(db), a));
                 }
                 catch (LifecycleException e) { return Results.Json(new { error = e.Message }, statusCode: e.Status); }
             }).RequireAuthorization(p => p.RequireRole(Roles.Reviewer));
 
         app.MapPost("/templates/{templateId}/{language}/comprehension",
-            async (string templateId, string language, ComprehensionRequest req, MessageService msgs, GroundDb db, ClaimsPrincipal user) =>
+            async (string templateId, string language, ComprehensionRequest req, MessageService msgs, GroundDb db, OutlookCache cache, ClaimsPrincipal user) =>
             {
                 try
                 {
                     var r = await msgs.RecordTest(templateId, language, user.Identity!.Name!, req.Tested, req.Understood, req.Notes ?? "");
+                    cache.Invalidate();                      // approved wording is shown in the public warnings
                     return Results.Ok(new Envelope<ComprehensionTest>(await MetaFor(db), r));
                 }
                 catch (LifecycleException e) { return Results.Json(new { error = e.Message }, statusCode: e.Status); }

@@ -14,36 +14,57 @@ public static class PublicEndpoints
 {
     public const string Notice = "Test build of a research system. Not an official warning service: follow LASEMA and NEMA.";
 
+    /// <summary>How long the public warnings list may be reused before the database is read again.</summary>
+    public static readonly TimeSpan WarningsTtl = TimeSpan.FromSeconds(15);
+
+    public record PublicCell(string CellId, string? AreaName, double? Lat, double? Lon);
+    record ActiveRow(DateTimeOffset ExpiresAt, object Row);
+
+    /// <summary>Active warnings, most severe first, with the approved wording in <paramref name="language"/>.
+    /// Expiry is left to the caller, which checks it against the time of each request.</summary>
+    static async Task<List<ActiveRow>> ActiveWarnings(string language, GroundDb db, MessageService msgs)
+    {
+        var active = (await db.Warnings.Where(w => w.Status == WarningStatus.Active).ToListAsync())
+            .OrderByDescending(w => w.Severity).ToList();
+        var cells = await db.Cells.ToDictionaryAsync(c => c.CellId, c => c.AreaName);
+        var rows = new List<ActiveRow>();
+        foreach (var w in active)
+        {
+            var text = (await msgs.ForWarning(w)).FirstOrDefault(m => m.Language == language && m.Status == "approved")?.Text;
+            rows.Add(new ActiveRow(w.ExpiresAt, new
+            {
+                w.WarningId, w.CellId, Area = cells.GetValueOrDefault(w.CellId), w.Hazard, w.Severity,
+                w.IssuedAt, w.ExpiresAt, Message = text,
+                // D-043: the prediction behind the warning, in the same categories as the outlook
+                w.Probability, Risk = RiskBands.Current.ForAlarm(w.Hazard, w.Probability, w.Severity, operatorWarning: true),
+                w.UpdatedAt,
+                MessageStatus = text is null ? "awaiting approved wording" : "approved",
+            }));
+        }
+        return rows;
+    }
+
     public static void Map(WebApplication app)
     {
         var pub = app.MapGroup("/public").RequireCors("app").RequireRateLimiting("public");
 
-        pub.MapGet("/warnings", async (string? lang, GroundDb db, MessageService msgs, TimeProvider clock) =>
+        pub.MapGet("/warnings", async (string? lang, GroundDb db, MessageService msgs, TimeProvider clock, OutlookCache cache) =>
         {
-            var now = clock.GetUtcNow();
-            var active = (await db.Warnings.Where(w => w.Status == WarningStatus.Active).ToListAsync())
-                .Where(w => w.ExpiresAt > now).OrderByDescending(w => w.Severity).ToList();
-            var cells = await db.Cells.ToDictionaryAsync(c => c.CellId, c => c.AreaName);
             var language = lang ?? "en";
-            var rows = new List<object>();
-            foreach (var w in active)
-            {
-                var text = (await msgs.ForWarning(w)).FirstOrDefault(m => m.Language == language && m.Status == "approved")?.Text;
-                rows.Add(new
-                {
-                    w.WarningId, w.CellId, Area = cells.GetValueOrDefault(w.CellId), w.Hazard, w.Severity,
-                    w.IssuedAt, w.ExpiresAt, Message = text,
-                    // D-043: the prediction behind the warning, in the same categories as the outlook
-                    w.Probability, Risk = RiskBands.Current.ForAlarm(w.Hazard, w.Probability, w.Severity, operatorWarning: true),
-                    w.UpdatedAt,
-                    MessageStatus = text is null ? "awaiting approved wording" : "approved",
-                });
-            }
+            // Load test 29 Dec 2026: the active warnings and their approved wording are read from the database at most
+            // every WarningsTtl (and again at once after an operator or reviewer change, which clears the cache). Expiry
+            // is still checked on every request, so a warning never outlives its window because of the cache.
+            var snapshot = OutlookService.Notice.ContainsKey(language)
+                ? await cache.Remember($"warnings:{language}", WarningsTtl, () => ActiveWarnings(language, db, msgs))
+                : await ActiveWarnings(language, db, msgs);   // unknown language: not cached (keys stay a fixed set)
+            var now = clock.GetUtcNow();
+            var rows = snapshot.Where(x => x.ExpiresAt > now).Select(x => x.Row).ToList();
             return Results.Ok(new { Notice, Language = language, GeneratedAt = now, Warnings = rows });
         });
 
-        pub.MapGet("/cells", async (GroundDb db) =>
-            Results.Ok(await db.Cells.Select(c => new { c.CellId, c.AreaName, Lat = c.CentroidLat, Lon = c.CentroidLon }).ToListAsync()));
+        pub.MapGet("/cells", async (GroundDb db, OutlookCache cache) =>
+            Results.Ok(await cache.Remember("cells", OutlookCache.Ttl, async () =>
+                await db.Cells.Select(c => new PublicCell(c.CellId, c.AreaName, c.CentroidLat, c.CentroidLon)).ToListAsync())));
 
         // D-033: every cell's levels, so the phone picks its own cell and its location never reaches the server.
         pub.MapGet("/outlook", async (string? lang, OutlookService outlook, OutlookCache cache, GroundDb db, CancellationToken ct) =>

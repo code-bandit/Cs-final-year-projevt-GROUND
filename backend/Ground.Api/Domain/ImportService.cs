@@ -126,6 +126,7 @@ public class ImportService(GroundDb db, WarningService warnings, TimeProvider cl
             r.FinishedAt = clock.GetUtcNow();
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
+            OutlookService.MarkImported();                 // new cells: the public cell list is rebuilt (OutlookCache)
         }
         var drafts = 0;
         foreach (var p in newPredictions)

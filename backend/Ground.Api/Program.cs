@@ -100,9 +100,33 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 builder.Services.AddAuthorization();
 // QA D-09: at most this many public requests run at once; the rest wait in a short queue, then get 503 instead of
 // the server running out of memory.
+// Load test 29 Dec 2026 (reports/load_10k/investigation): the request limit below does not limit connections. In a
+// 10,000-user spike every waiting request held its own connection until the process ran out of file descriptors; then
+// it could neither accept nor open the SQLite file, and the runtime aborted ("Out of memory." at about 340 MB). Past
+// Server:MaxConnections Kestrel closes new connections at once, and idle keep-alive connections are closed after
+// Server:KeepAliveSeconds (default 130 s), so descriptors are given back. Caddy's own idle timeout must stay shorter.
+var retryAfter = builder.Configuration.GetValue("Public:RetryAfterSeconds", 30);
+builder.WebHost.ConfigureKestrel(k =>
+{
+    k.Limits.MaxConcurrentConnections = builder.Configuration.GetValue<long?>("Server:MaxConnections", 4000);
+    k.Limits.KeepAliveTimeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Server:KeepAliveSeconds", 20));
+});
+builder.Services.AddSingleton(sp => new BusyLog(sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<BusyLog>>()));
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status503ServiceUnavailable;
+    // Say why and when to come back, and log how often it happens (at most once a minute), instead of a bare 503.
+    o.OnRejected = async (ctx, ct) =>
+    {
+        var http = ctx.HttpContext;
+        http.RequestServices.GetRequiredService<BusyLog>().Rejected();
+        http.Response.Headers.RetryAfter = retryAfter.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await http.Response.WriteAsJsonAsync(new
+        {
+            error = $"The service is busy. Please try again in about {retryAfter} seconds.",
+            retryAfterSeconds = retryAfter,
+        }, ct);
+    };
     o.AddConcurrencyLimiter("public", c =>
     {
         c.PermitLimit = builder.Configuration.GetValue("Public:MaxConcurrent", 32);

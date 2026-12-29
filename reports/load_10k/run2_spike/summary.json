@@ -1,0 +1,166 @@
+{
+ "meta": {
+  "base": "http://127.0.0.1:5099",
+  "users_per_phase": 10000,
+  "started": "2026-12-28 21:47:50 -0600",
+  "cells": 55,
+  "rss_start_mb": 123.56640625,
+  "recovery": {
+   "health_status": 200,
+   "ms": 33.4
+  },
+  "rss_end_mb": 252.72265625,
+  "finished": "2026-12-28 21:48:58 -0600"
+ },
+ "phases": {
+  "spike": {
+   "users": 10000,
+   "duration_s": 66.5,
+   "requests": 42507,
+   "avg_rps": 638.7,
+   "peak_rps_1s": 2922,
+   "sessions_all_ok": 1159,
+   "overall": {
+    "requests": 42507,
+    "ok": 12631,
+    "codes": {
+     "200": 12631,
+     "503": 11889,
+     "ClientConnectorError": 7952,
+     "timeout": 10035
+    },
+    "p50_ms": 4336.1,
+    "p95_ms": 33494.5,
+    "p99_ms": 34261.6,
+    "max_ms": 34284.6,
+    "mean_ms": 9674.2
+   },
+   "by_step": {
+    "alerts_on": {
+     "requests": 1410,
+     "ok": 487,
+     "codes": {
+      "200": 487,
+      "503": 923
+     },
+     "p50_ms": 3711.4,
+     "p95_ms": 25506.5,
+     "p99_ms": 27189.9,
+     "max_ms": 27383.3,
+     "mean_ms": 5495.1
+    },
+    "alerts_vapid": {
+     "requests": 573,
+     "ok": 332,
+     "codes": {
+      "200": 332,
+      "503": 241
+     },
+     "p50_ms": 1869.6,
+     "p95_ms": 5710.6,
+     "p99_ms": 23369.1,
+     "max_ms": 23967.8,
+     "mean_ms": 2822.9
+    },
+    "ask": {
+     "requests": 3552,
+     "ok": 942,
+     "codes": {
+      "200": 942,
+      "503": 2610
+     },
+     "p50_ms": 5031.8,
+     "p95_ms": 27053.0,
+     "p99_ms": 27168.5,
+     "max_ms": 27437.4,
+     "mean_ms": 8467.2
+    },
+    "ask_followup": {
+     "requests": 1448,
+     "ok": 315,
+     "codes": {
+      "200": 315,
+      "503": 1133
+     },
+     "p50_ms": 1251.2,
+     "p95_ms": 5209.6,
+     "p99_ms": 5636.4,
+     "max_ms": 5640.6,
+     "mean_ms": 1559.7
+    },
+    "open_cells": {
+     "requests": 10000,
+     "ok": 2244,
+     "codes": {
+      "200": 2244,
+      "503": 1762,
+      "ClientConnectorError": 2650,
+      "timeout": 3344
+     },
+     "p50_ms": 18061.6,
+     "p95_ms": 33992.9,
+     "p99_ms": 34270.6,
+     "max_ms": 34282.9,
+     "mean_ms": 15956.3
+    },
+    "open_outlook": {
+     "requests": 10000,
+     "ok": 2234,
+     "codes": {
+      "503": 1770,
+      "200": 2234,
+      "ClientConnectorError": 2649,
+      "timeout": 3347
+     },
+     "p50_ms": 18072.9,
+     "p95_ms": 33991.1,
+     "p99_ms": 34269.8,
+     "max_ms": 34282.0,
+     "mean_ms": 16103.6
+    },
+    "open_warnings": {
+     "requests": 10000,
+     "ok": 2256,
+     "codes": {
+      "200": 2256,
+      "503": 1747,
+      "ClientConnectorError": 2653,
+      "timeout": 3344
+     },
+     "p50_ms": 18063.1,
+     "p95_ms": 33993.8,
+     "p99_ms": 34269.8,
+     "max_ms": 34284.6,
+     "mean_ms": 16011.5
+    },
+    "refresh": {
+     "requests": 4996,
+     "ok": 3584,
+     "codes": {
+      "200": 3584,
+      "503": 1412
+     },
+     "p50_ms": 8.4,
+     "p95_ms": 3932.1,
+     "p99_ms": 4891.6,
+     "max_ms": 17967.8,
+     "mean_ms": 550.6
+    },
+    "report": {
+     "requests": 528,
+     "ok": 237,
+     "codes": {
+      "503": 291,
+      "200": 237
+     },
+     "p50_ms": 209.0,
+     "p95_ms": 5513.1,
+     "p99_ms": 6709.7,
+     "max_ms": 6724.8,
+     "mean_ms": 1004.5
+    }
+   },
+   "bytes_served_mb": 1142.3
+  }
+ }
+}

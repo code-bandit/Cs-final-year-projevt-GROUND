@@ -33,6 +33,14 @@ cp docs/testing/runs/outlook.json "$STAGE/docs/testing/runs/"
 ml/.venv/bin/pip freeze | grep -iE '^(scikit-learn|numpy|scipy|lightgbm|joblib|pandas|threadpoolctl)==' > "$STAGE/ml/model-pins.txt"
 find "$STAGE" -name '__pycache__' -prune -exec rm -rf {} +
 
+echo "== check the server has the .NET 10 runtime"
+# The API is published framework-dependent for .NET 10. A server set up before 29 Dec 2026 has only .NET 8 and must
+# get the new runtime first (deploy/README.md, "Upgrading to .NET 10"); stop here rather than copy a build that can't start.
+if ! ssh "$HOST" 'dotnet --list-runtimes 2>/dev/null | grep -q "^Microsoft.AspNetCore.App 10\."'; then
+  echo "The server has no ASP.NET Core 10 runtime. Install it first (deploy/README.md, \"Upgrading to .NET 10\")." >&2
+  exit 1
+fi
+
 echo "== copy to $HOST"
 chmod 755 "$STAGE"
 rsync -az "$STAGE"/ "$HOST":/opt/ground/

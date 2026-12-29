@@ -456,3 +456,36 @@ Status is **open** (not decided), **proposed** (written down, team has not agree
 - **API changes (additive, no database change):** outlook levels gain `risk` and `previousRisk`; the outlook gains `stale` (older than 36 hours) and `risk` (thresholds, `alertFrom`, category names and statuses in the requested language); warnings gain `probability`, `risk` and `updatedAt`.
 - **Tests:** `RiskTests` (26 cases: bands, boundaries including float rounding, unavailable inputs, alarms and operator warnings, the config file and refusing a bad one, the public outlook fields, stale, previous category), updated `PushTests` and `WebPushTests`, and `mobile/tests/outlook.test.mjs` (`npm test`).
 
+
+## D-044 Connection cap, visible overload and cached public reads — proposed (2026-12-29)
+- **Why:** in a local 10,000-user test, a spike of 10,000 users in 10 s crashed the API (`reports/load_10k`). The request limit from QA D-09 limits requests, not connections. Every waiting request held a connection until the process ran out of file descriptors: about 12,500 on macOS, where .NET lowers its own limit to 10,240. Then it could neither accept connections nor open the SQLite file, and the runtime aborted with "Out of memory." at about 340 MB. Memory, CPU, blocking calls and slow clients were ruled out (`reports/load_10k/investigation`).
+- **Decision:**
+  - Kestrel accepts at most `Server:MaxConnections` connections (default 4,000) and closes idle ones after `Server:KeepAliveSeconds` (default 20). Caddy's upstream keepalive is 15 s, so it never reuses a connection the API has closed.
+  - A request refused by the limit gets 503 with `Retry-After` (`Public:RetryAfterSeconds`, 30) and a JSON reason. Refusals are counted in the log: the first at once, then every minute (`BusyLog`).
+  - The app gives every request a 20 s limit, shows "The GROUND service is busy right now" instead of "Server error 503", and retries a read once after min(Retry-After, 10 s) with jitter. Sends (reports, questions, alarm sign-ups) are never repeated automatically.
+  - Public reads use the outlook cache:
+    - the latest issue id is checked every 5 s, or at once after an import in the same process;
+    - cells are kept 60 s;
+    - warnings are kept 15 s, with expiry checked on every request and the cache cleared by operator and reviewer changes;
+    - the advisor uses the cached outlook;
+    - `OutlookService.Latest` reads only the two newest issues.
+  - The 32 + 200 request limit itself is unchanged: raising it would only hide overload.
+- **Effect (same Mac, `reports/load_10k/after_fix`):**
+  - The crash reproducer and the original scenario no longer crash the API.
+  - A realistic spike through Caddy (the app's own requests, gzip) served 89.5% of requests, refused the rest with 503, and had no connection failures, timeouts or 500s.
+- **Not shown:** behaviour on the live VM (Linux, 1 CPU, 887 MB). Caddy used 475 MB for 10,000 phone connections locally, so a test on a VM of that size comes before a large public launch.
+
+## D-045 API on .NET 10 — proposed (2026-12-29)
+- **Why:** .NET 8 left Microsoft support on 10 November 2026, so it no longer gets security fixes. .NET 10 is the current long-term release, supported until November 2028.
+- **Decision:**
+  - The API and its tests target `net10.0`, with EF Core 10.0.16, Npgsql 10.0.4 and `Microsoft.AspNetCore.Mvc.Testing` 10.0.16.
+  - `Microsoft.Extensions.Identity.Core` is dropped: the password hasher ships with ASP.NET Core 10.
+  - The native SQLite pin (QA D-10, 2.1.14) is kept as a floor; EF 10 already needs that version.
+  - CI uses the 10.0 SDK.
+  - `server_setup.sh` installs `aspnetcore-runtime-10.0`: from Ubuntu's archive on 24.04, from `ppa:dotnet/backports` on 22.04. Microsoft's package feed no longer carries .NET for Ubuntu.
+  - `push.sh` refuses to deploy to a server without the .NET 10 runtime. `deploy/README.md` has the one-time upgrade steps for the existing server.
+- **Checked:**
+  - .NET 118/118 tests pass, with no vulnerable packages.
+  - The D-044 changes pass on both .NET 8 and .NET 10.
+  - The connection-cap reproducer and the 10,000-user spike were rerun on the .NET 10 build (`reports/load_10k/after_fix/net10/`).
+- **Not done:** the live server still runs .NET 8 until its runtime is upgraded and the release is pushed.

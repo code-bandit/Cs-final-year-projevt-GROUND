@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <!-- QA D-09: workstation GC keeps the heap small on the 887 MB server (server GC sizes heaps per core). -->
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <Nullable>enable</Nullable>
@@ -10,11 +10,10 @@
 
   <ItemGroup>
     <PackageReference Include="Anthropic" Version="13.23.0" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.11" />
-    <!-- QA D-10: newer native SQLite than EF 8.0.11 brings (2.1.6, GHSA-2m69-gcr7-jv3q). -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+    <!-- QA D-10: native SQLite 2.1.14 or newer (GHSA-2m69-gcr7-jv3q). EF 10.0.16 already needs 2.1.14; kept as a floor. -->
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
-    <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="8.0.11" />
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.11" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
   </ItemGroup>
 
 </Project>

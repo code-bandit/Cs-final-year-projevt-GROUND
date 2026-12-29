@@ -157,8 +157,11 @@ public static class OutlookAdvisor
     }
 
     /// <summary>Answer from the stored outlook, or null when the question is not about the outlook.</summary>
+    /// <param name="cache">The API's outlook cache: questions read the outlook the app shows instead of rebuilding it
+    /// for every question (load test 29 Dec 2026). Null builds it fresh (tests with their own clock).</param>
     public static async Task<AdvisorAnswer?> TryAnswer(GroundDb db, TimeProvider clock, string question, string lang,
-                                                      AdvisorRequest req, IntentMatch? match, CancellationToken ct)
+                                                      AdvisorRequest req, IntentMatch? match, CancellationToken ct,
+                                                      OutlookCache? cache = null)
     {
         var tokens = Tokens(question);
         // Safety first when someone may be in danger; a plain outlook question with a confused intent guess
@@ -166,7 +169,8 @@ public static class OutlookAdvisor
         if (match is { Confident: true } && Urgent.Contains(match.Intent)
             && (tokens.Overlaps(EmergencyWords) || !tokens.Overlaps(OutlookWords) && !tokens.Overlaps(FloodWords) && !tokens.Overlaps(HeatWords)))
             return null;
-        var outlook = await new OutlookService(db, clock).Latest(lang, ct);
+        var outlook = cache is null ? await new OutlookService(db, clock).Latest(lang, ct)
+                                    : await cache.GetDto(lang, db, new OutlookService(db, clock), ct);
         var areas = FindAreas(question, outlook.Cells);
         var x = X[lang];
 

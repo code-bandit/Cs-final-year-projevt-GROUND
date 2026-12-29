@@ -1,0 +1,17 @@
+{
+	admin off
+	auto_https off
+}
+http://127.0.0.1:8099 {
+	encode gzip
+	handle_path /api/* {
+		reverse_proxy 127.0.0.1:5099 {
+			# Test only: pass on the virtual user's address that the simulator sends, so per-phone limits apply per
+			# user. On the live server Caddy sets this from the real phone address; this line is NOT in server_setup.sh.
+			header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
+			transport http {
+				keepalive 15s
+			}
+		}
+	}
+}

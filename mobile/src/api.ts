@@ -1,6 +1,7 @@
 // The app talks only to the API's /public endpoints (D-030): active warnings, reports, the advisor and the
 // two-week outlook (D-033), which comes for every area so the phone never sends its location.
 
+import { request } from "./http";
 import type { Outlook, Risk } from "./outlook";
 
 export type Language = "en" | "pcm" | "yo";
@@ -53,14 +54,14 @@ export const DEFAULT_API = process.env.EXPO_PUBLIC_API_URL ||
   (typeof window !== "undefined" && window.location?.protocol?.startsWith("http") ? `${window.location.origin}/api` : "http://localhost:5080");
 
 async function call<T>(base: string, path: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(`${base.replace(/\/$/, "")}${path}`, {
+  // Time limit, plain "busy" message and one retry for reads: see http.ts (load test 29 Dec 2026).
+  const r = await request(`${base.replace(/\/$/, "")}${path}`, {
     ...init,
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });
   if (r.status === 429) throw new Error("Too many requests from this phone. Please try again in an hour.");
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error((body as { error?: string }).error ?? `Server error ${r.status}`);
-  return body as T;
+  if (!r.ok) throw new Error((r.body as { error?: string }).error ?? `Server error ${r.status}`);
+  return r.body as T;
 }
 
 export const api = {

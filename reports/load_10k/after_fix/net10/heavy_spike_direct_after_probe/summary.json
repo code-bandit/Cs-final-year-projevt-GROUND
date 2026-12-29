@@ -1,0 +1,181 @@
+{
+ "meta": {
+  "base": "http://127.0.0.1:5099",
+  "users_per_phase": 10000,
+  "started": "2026-12-29 02:39:51 -0600",
+  "cells": 55,
+  "rss_start_mb": 185.30859375,
+  "recovery": {
+   "health_status": 200,
+   "ms": 44.9
+  },
+  "rss_end_mb": 229.3515625,
+  "finished": "2026-12-29 02:41:09 -0600"
+ },
+ "phases": {
+  "spike": {
+   "users": 10000,
+   "duration_s": 77.0,
+   "requests": 42507,
+   "avg_rps": 552.2,
+   "peak_rps_1s": 5191,
+   "sessions_all_ok": 1908,
+   "overall": {
+    "requests": 42507,
+    "ok": 18092,
+    "codes": {
+     "200": 18092,
+     "503": 2833,
+     "ClientConnectorError:EADDRNOTAVAIL": 6892,
+     "timeout": 13603,
+     "ClientOSError:[Errno None] Can not write request body ": 801,
+     "ClientOSError:ECONNRESET": 269,
+     "ClientPayloadError:Response payload is not completed: <Cont": 12,
+     "ClientPayloadError:Response payload is not completed: <Tran": 5
+    },
+    "p50_ms": 4476.9,
+    "p95_ms": 43829.2,
+    "p99_ms": 45149.4,
+    "max_ms": 45224.2,
+    "mean_ms": 10894.0
+   },
+   "by_step": {
+    "alerts_on": {
+     "requests": 1410,
+     "ok": 871,
+     "codes": {
+      "200": 871,
+      "ClientOSError:[Errno None] Can not write request body ": 167,
+      "ClientOSError:ECONNRESET": 59,
+      "503": 313
+     },
+     "p50_ms": 1655.5,
+     "p95_ms": 8626.1,
+     "p99_ms": 37593.4,
+     "max_ms": 38882.5,
+     "mean_ms": 3806.7
+    },
+    "alerts_vapid": {
+     "requests": 573,
+     "ok": 508,
+     "codes": {
+      "200": 508,
+      "503": 65
+     },
+     "p50_ms": 1994.8,
+     "p95_ms": 12106.2,
+     "p99_ms": 23814.4,
+     "max_ms": 27571.6,
+     "mean_ms": 4107.5
+    },
+    "ask": {
+     "requests": 3552,
+     "ok": 1618,
+     "codes": {
+      "200": 1618,
+      "ClientOSError:[Errno None] Can not write request body ": 575,
+      "ClientOSError:ECONNRESET": 192,
+      "503": 1167
+     },
+     "p50_ms": 5417.5,
+     "p95_ms": 29393.8,
+     "p99_ms": 37622.6,
+     "max_ms": 38895.3,
+     "mean_ms": 6506.0
+    },
+    "ask_followup": {
+     "requests": 1448,
+     "ok": 1031,
+     "codes": {
+      "200": 1031,
+      "503": 398,
+      "ClientOSError:[Errno None] Can not write request body ": 19
+     },
+     "p50_ms": 227.4,
+     "p95_ms": 5122.4,
+     "p99_ms": 7926.5,
+     "max_ms": 8345.6,
+     "mean_ms": 740.2
+    },
+    "open_cells": {
+     "requests": 10000,
+     "ok": 3105,
+     "codes": {
+      "200": 3105,
+      "503": 53,
+      "ClientConnectorError:EADDRNOTAVAIL": 2304,
+      "timeout": 4535,
+      "ClientPayloadError:Response payload is not completed: <Tran": 3
+     },
+     "p50_ms": 18480.8,
+     "p95_ms": 45052.8,
+     "p99_ms": 45179.4,
+     "max_ms": 45223.7,
+     "mean_ms": 19044.5
+    },
+    "open_outlook": {
+     "requests": 10000,
+     "ok": 3118,
+     "codes": {
+      "503": 47,
+      "200": 3118,
+      "ClientConnectorError:EADDRNOTAVAIL": 2281,
+      "timeout": 4532,
+      "ClientPayloadError:Response payload is not completed: <Cont": 12,
+      "ClientOSError:ECONNRESET": 10
+     },
+     "p50_ms": 18481.4,
+     "p95_ms": 45053.4,
+     "p99_ms": 45179.8,
+     "max_ms": 45224.2,
+     "mean_ms": 19053.3
+    },
+    "open_warnings": {
+     "requests": 10000,
+     "ok": 3099,
+     "codes": {
+      "200": 3099,
+      "503": 56,
+      "ClientConnectorError:EADDRNOTAVAIL": 2307,
+      "timeout": 4536,
+      "ClientPayloadError:Response payload is not completed: <Tran": 2
+     },
+     "p50_ms": 18480.7,
+     "p95_ms": 45053.7,
+     "p99_ms": 45180.2,
+     "max_ms": 45223.2,
+     "mean_ms": 19048.1
+    },
+    "refresh": {
+     "requests": 4996,
+     "ok": 4378,
+     "codes": {
+      "200": 4378,
+      "503": 618
+     },
+     "p50_ms": 2.0,
+     "p95_ms": 3717.3,
+     "p99_ms": 12091.3,
+     "max_ms": 12109.0,
+     "mean_ms": 592.9
+    },
+    "report": {
+     "requests": 528,
+     "ok": 364,
+     "codes": {
+      "ClientOSError:ECONNRESET": 8,
+      "ClientOSError:[Errno None] Can not write request body ": 40,
+      "200": 364,
+      "503": 116
+     },
+     "p50_ms": 4.0,
+     "p95_ms": 4911.6,
+     "p99_ms": 7951.2,
+     "max_ms": 8380.3,
+     "mean_ms": 645.9
+    }
+   },
+   "bytes_served_mb": 1474.0
+  }
+ }
+}

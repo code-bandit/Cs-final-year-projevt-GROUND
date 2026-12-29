@@ -7,6 +7,7 @@ import {
 } from "react-native";
 import { enableAlarms, refreshAndNotify, SavedCell, settings, syncPush } from "./src/alerts";
 import { AdvisorAnswer, api, DEFAULT_API, Language, lagosTime, PublicWarning } from "./src/api";
+import { BusyError, TimeoutError } from "./src/http";
 import { needsHomeScreen } from "./src/webpush";
 import { strings } from "./src/strings";
 import {
@@ -52,7 +53,9 @@ const SUGGEST: Record<Language, string[]> = {
   yo: ["Kí ni ewu ìkún omi ní agbègbè mi lọ́sẹ̀ yìí?", "Ṣe àfiwé ewu ìkún omi ní Akoka àti Yaba", "Kí ni àǹfààní àti ìdánilójú túmọ̀ sí?",
        "Ṣé ó dáa láti rìn nínú omi ìkún?", "Kí ni kí n ṣe nígbà tí ooru bá pọ̀ jù?"],
 };
-const offline = (e: Error) => `Can't reach the GROUND server (${e.message}). Check your connection, or the address under About.`;
+// A busy or slow server says so in its own words; anything else is a connection problem (load test 29 Dec 2026).
+const offline = (e: Error) => e instanceof BusyError || e instanceof TimeoutError ? e.message
+  : `Can't reach the GROUND server (${e.message}). Check your connection, or the address under About.`;
 const dayLabel = (date: string, opts: Intl.DateTimeFormatOptions) =>
   new Date(`${date}T12:00:00Z`).toLocaleDateString("en-GB", { ...opts, timeZone: "Africa/Lagos" });
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);

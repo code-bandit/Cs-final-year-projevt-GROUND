@@ -22,3 +22,9 @@ build/
 vapid-keys.json
 
 ml/data_transfer/
+
+# Load tests (reports/load_10k): raw per-request and per-session logs and server logs stay local (about 69 MB);
+# the README, scripts, summary.json files and the small memory/descriptor samplers are kept.
+reports/load_10k/**/requests*.csv
+reports/load_10k/**/sessions*.csv
+reports/load_10k/**/*.log

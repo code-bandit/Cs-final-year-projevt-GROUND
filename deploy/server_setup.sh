@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-time setup of an Ubuntu 22.04/24.04 server for GROUND (D-035). Run on the server:
 #   sudo bash server_setup.sh <domain>      e.g. ground-run.southafricanorth.cloudapp.azure.com
-# Installs the .NET 8 runtime, Python, Caddy (automatic HTTPS), a swap file, and the services: the API, and the
+# Installs the .NET 10 runtime, Python, Caddy (automatic HTTPS), a swap file, and the services: the API, and the
 # evening outlook timer. Then, from the laptop, deploy/push.sh copies the app and starts it.
 set -euo pipefail
 DOMAIN="${1:?usage: sudo bash server_setup.sh <domain>}"
@@ -9,10 +9,12 @@ OWNER="${SUDO_USER:?run with sudo from your normal account}"
 
 apt-get update
 apt-get install -y python3-venv python3-pip rsync curl sqlite3 gnupg debian-keyring debian-archive-keyring apt-transport-https
-if ! apt-get install -y aspnetcore-runtime-8.0; then        # older images: Microsoft's package feed
-  . /etc/os-release
-  curl -fsSL "https://packages.microsoft.com/config/ubuntu/${VERSION_ID}/packages-microsoft-prod.deb" -o /tmp/ms.deb
-  dpkg -i /tmp/ms.deb && apt-get update && apt-get install -y aspnetcore-runtime-8.0
+# .NET 10: in Ubuntu's own archive on 24.04; on 22.04 from the Ubuntu .NET backports PPA. Microsoft's package feed no
+# longer carries .NET for Ubuntu (learn.microsoft.com/dotnet/core/install/linux-ubuntu-install, checked 29 Dec 2026).
+if ! apt-get install -y aspnetcore-runtime-10.0; then
+  apt-get install -y software-properties-common
+  add-apt-repository -y ppa:dotnet/backports
+  apt-get update && apt-get install -y aspnetcore-runtime-10.0
 fi
 if ! command -v caddy >/dev/null; then
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
@@ -113,7 +115,13 @@ $DOMAIN {
 		-Server
 	}
 	handle_path /api/* {
-		reverse_proxy 127.0.0.1:5080
+		# The API closes idle connections after 20 s (Server:KeepAliveSeconds); Caddy drops its idle ones first, so it
+		# never sends a request on a connection the API has just closed (load test 29 Dec 2026).
+		reverse_proxy 127.0.0.1:5080 {
+			transport http {
+				keepalive 15s
+			}
+		}
 	}
 	handle_path /app/* {
 		root * /opt/ground/mobile/dist

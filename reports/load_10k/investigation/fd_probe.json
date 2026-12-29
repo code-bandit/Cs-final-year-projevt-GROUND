@@ -1,0 +1,168 @@
+[
+ {
+  "held": 2000,
+  "connect_fail": {},
+  "server_fds": 2293,
+  "health": [
+   200,
+   32
+  ],
+  "cells": [
+   200,
+   34
+  ],
+  "server_alive": true
+ },
+ {
+  "held": 5000,
+  "connect_fail": {},
+  "server_fds": 5293,
+  "health": [
+   200,
+   5
+  ],
+  "cells": [
+   200,
+   5
+  ],
+  "server_alive": true
+ },
+ {
+  "held": 8000,
+  "connect_fail": {},
+  "server_fds": 8293,
+  "health": [
+   200,
+   5
+  ],
+  "cells": [
+   200,
+   3
+  ],
+  "server_alive": true
+ },
+ {
+  "held": 9500,
+  "connect_fail": {},
+  "server_fds": 9793,
+  "health": [
+   200,
+   5
+  ],
+  "cells": [
+   200,
+   3
+  ],
+  "server_alive": true
+ },
+ {
+  "held": 10000,
+  "connect_fail": {},
+  "server_fds": 10293,
+  "health": [
+   200,
+   5
+  ],
+  "cells": [
+   200,
+   2
+  ],
+  "server_alive": true
+ },
+ {
+  "held": 10200,
+  "connect_fail": {},
+  "server_fds": 10493,
+  "health": [
+   200,
+   4
+  ],
+  "cells": [
+   200,
+   3
+  ],
+  "server_alive": true
+ },
+ {
+  "held": 10400,
+  "connect_fail": {},
+  "server_fds": 10693,
+  "health": [
+   200,
+   4
+  ],
+  "cells": [
+   200,
+   3
+  ],
+  "server_alive": true
+ },
+ {
+  "held": 10800,
+  "connect_fail": {},
+  "server_fds": 11093,
+  "health": [
+   200,
+   4
+  ],
+  "cells": [
+   200,
+   3
+  ],
+  "server_alive": true
+ },
+ {
+  "held": 12000,
+  "connect_fail": {},
+  "server_fds": 12293,
+  "health": [
+   200,
+   4
+  ],
+  "cells": [
+   200,
+   2
+  ],
+  "server_alive": true
+ },
+ {
+  "held": 14000,
+  "connect_fail": {},
+  "server_fds": 12543,
+  "health": [
+   "ConnectionResetError:[Errno 54] Connection reset by peer",
+   1
+  ],
+  "cells": [
+   "ConnectionResetError:[Errno 54] Connection reset by peer",
+   1
+  ],
+  "server_alive": true
+ },
+ {
+  "held": 16000,
+  "connect_fail": {},
+  "server_fds": 12543,
+  "health": [
+   "ConnectionResetError:[Errno 54] Connection reset by peer",
+   1
+  ],
+  "cells": [
+   "ConnectionResetError:[Errno 54] Connection reset by peer",
+   1
+  ],
+  "server_alive": true
+ },
+ {
+  "after_release": true,
+  "health": [
+   200,
+   5
+  ],
+  "cells": [
+   200,
+   2
+  ],
+  "server_fds": 293
+ }
+]
