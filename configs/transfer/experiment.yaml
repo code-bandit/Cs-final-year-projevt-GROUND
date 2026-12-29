@@ -1,0 +1,188 @@
+# Copy of configs/experiment.yaml for the transfer test; only the grid version differs.
+# Experiment configuration (handbook §18). Every value here is a decision; record changes in docs/decisions.md.
+
+study:
+  name: ground-flood-pilot
+  timezone_display: Africa/Lagos
+  storage_timezone: UTC
+  # D-001. Resolution 8: at 7 the pilot is 8 cells in one CV block. CV blocks are resolution-7 parents.
+  grid: { type: h3, resolution: 8, cv_block_resolution: 7, version: lagos-transfer-r8-v1 }
+
+target:                                                              # D-002
+  hazard: flood
+  window_hours: 24
+  interval: "[start, end)"
+  issue_hour_utc: 12
+  states: [positive, negative, unknown]
+
+forecast:                                                            # D-004
+  source: open-meteo-previous-runs
+  variables: [precipitation, temperature_2m, relative_humidity_2m]   # heat added in D-016
+  # Named models, never best_match (its underlying model changes over time). All three are archived
+  # from early 2024; ecmwf_ifs (9 km) only from 2025-10-01, so it can't be used for training.
+  models: [ecmwf_ifs025, gfs_seamless, icon_seamless]
+  max_lead_offset_days: 3       # the rule only needs N = 1 and 2; 3 is a margin for gaps
+  publication_delay_hours: 9    # docs give no delay; 9 h is conservative for ECMWF open data
+  allow_stitched_in_primary: false
+  live_uses_training_rule: true
+
+heat:                                                                # D-016
+  wetbulb_formula: stull2011      # Stull (2011); RH clipped to 99% (humid Lagos nights report 100%)
+  label_source: era5_land         # observed heat for labels only (Open-Meteo archive); never a feature
+  danger_wetbulb_c: null          # fixed heat-impact level once agreed with local experts (Ch. 3.2); overrides the percentile
+  danger_wetbulb_percentile: 90   # D-028: until then, the training season's 90th percentile of observed daily max wet-bulb
+  splits:                         # D-028: Lagos heat peaks Feb-May; the shared development season (Aug-Dec) has none
+    train: ["2024-01-01", "2024-12-31"]
+    development: ["2025-01-08", "2025-12-31"]   # hold-out, gap and lock are shared with splits below
+
+rainfall_obs:
+  feature_product: imerg-early  # never imerg-final for features (§5.2)
+  label_product: imerg-final
+  # D-025: IMERG Final V07 ends 2025-09-30 (NASA closed the V07 Final collection there). Where Final is
+  # missing, labels use Late (no monthly gauge correction); each label records the product it used.
+  label_fallback_product: imerg-late
+  antecedent_hours: [6, 24, 72]
+
+terrain:                                                             # D-013
+  dem_product: fabdem           # buildings and forests removed; cop30 is the sensitivity check
+  sensitivity_products: [cop30]
+  buffer_deg: 0.05              # crop margin so upstream drainage outside the pilot counts
+  stream_threshold_km2: 0.5     # contributing area that defines a drainage line for HAND
+  hand_low_m: 1.0               # 5 m saturates in flat Lagos (median cell 99% "low"); 1 m ≈ road-impassable depth
+
+built:                                                               # D-015
+  source: openstreetmap-overpass
+  snapshot_date: "2026-03-31"     # state of OSM the day before the hold-out starts (§5.2)
+  sensitivity_dates: ["2024-01-01"]   # before most pilot buildings were mapped (17-18 May 2024 event)
+  bbox_buffer_deg: 0.01           # cell edges reach ~0.5 km beyond the outermost centroids
+  tiles_per_side: 4               # 16 small Overpass queries per category; large responses break
+  road_width_m:                   # assumed paved width per class, for the impervious share
+    motorway: 20
+    trunk: 15
+    primary: 12
+    secondary: 10
+    tertiary: 8
+    unclassified: 6
+    residential: 6
+    living_street: 5
+    service: 4
+    motorway_link: 8
+    trunk_link: 8
+    primary_link: 7
+    secondary_link: 7
+    tertiary_link: 6
+
+sar:                                                                 # D-026: labels only, never a feature
+  source: planetary-computer-sentinel-1-rtc
+  use_for_labels: false           # D-026: off; "new water" showed no response to rain (validation failed)
+  grid_m: 20                      # every pass resampled onto one fixed UTM 31N grid over the pilot
+  vv_water_db: -15.0              # VV gamma0 below this = open water; pilot lagoon median ~-18.4 dB, land -4 to -6 dB (D-026)
+  permanent_share: 0.5            # water in >= half of the training-period passes = lagoon/canal, not new
+  min_obs: 5                      # pixels seen fewer times count as permanent (never "new")
+  new_water_frac: 0.02            # share of a cell's open land under new water for "new water"
+  min_new_px: 10                  # and at least 10 pixels (0.4 ha)
+  min_land_px: 200                # a pass votes only with >= 8 ha of open land seen in the cell
+  max_impervious_frac: 0.30       # double bounce: no SAR votes in more built-up cells
+  built_snapshot: "2026-03-31"    # D-015 snapshot used for that share
+
+embeddings:                                                          # D-027 (handbook C4)
+  source: alphaearth-v1-source-cooperative
+  years: [2022, 2023, 2024]       # the layers the windows can use under lag_years
+  lag_years: 2                    # Y-2 for training and hold-out alike (see D-027)
+  require_published: false        # the dataset was first released 2025-07-30; see D-027
+  n_components: 5                 # principal components fitted on training-period layers only
+  published:                      # first public release of each layer
+    2017: "2025-07-30"
+    2018: "2025-07-30"
+    2019: "2025-07-30"
+    2020: "2025-07-30"
+    2021: "2025-07-30"
+    2022: "2025-07-30"
+    2023: "2025-07-30"
+    2024: "2025-07-30"
+    2025: "2026-12-14"            # release date not confirmed; date first seen in the index
+
+features:
+  require_available_at: true
+  exclude_label_evidence_reports: true
+  yearly_imagery_lag_years: 1
+
+social:                                                              # D-022: posts are candidates, never labels
+  place_names: [Yaba, Akoka, Bariga, "Ebute Metta", "Ebute-Metta", Shomolu, Somolu, Onipanu, Jibowu, Fadeyi,
+                Iwaya, Makoko, Oyingbo, Iddo, Alagomeji, "Sabo Yaba", Onike, Igbobi, Pedro, Palmgrove,
+                "Ilaje Bariga", "Abule Ijesha", "Herbert Macaulay", "Murtala Muhammed Way", UNILAG, Ladilak,
+                Obanikoro]
+  threads_place_names: [Yaba, Akoka, Bariga, "Ebute Metta", Shomolu, Iwaya, Makoko, Oyingbo]   # one request each per window
+  max_pages_per_query: 5          # X bills per post read: at most 500 posts per query and window
+  search_hours_after_window: 12   # reports of a morning flood often come later that day
+
+web:                                                                 # D-023: leads for review, never labels
+  gdelt: true                     # historical news index with an explicit date range
+  nema: true                      # WordPress REST API: bulletins and PDF links
+  nairaland: true                 # read-only public search; usernames stripped
+  request_delay_s: 5.5            # GDELT allows one request every 5 s
+  nairaland_delay_s: 1.5
+  nairaland_pages: 2              # result pages per place name
+  max_records: 250                # GDELT's per-query cap; a full result set is split by date
+  agency_terms: [LASEMA, NEMA, "Lagos State Emergency Management Agency",
+                 "Lagos State Ministry of Environment"]
+
+labels:                                                              # D-003
+  protocol_version: v1-draft
+  label_model_fit_period: train
+  positive_p: 0.7
+  negative_p: 0.3
+  require_negative_basis: true
+  qualifying_severity: 2
+  dry_window_mm: 5.0
+  sar_could_flood_mm: 20.0      # D-024: ETCCDI R20mm (very heavy rain day); SAR "no new water" counts as a negative only above this
+  weak:                           # D-029: Snorkel-style label model over labelling functions (slides); not verified floods
+    enabled: true
+    heavy_mm: 20.0                # ETCCDI R20mm, as D-024
+    extreme_mm: 50.0              # ETCCDI-style R50mm: flood vote on its own
+    low_ground_quantile: 0.75     # low-HAND land share at/above the training 75th percentile = low ground
+    paved_quantile: 0.75          # impervious share at/above the training 75th percentile = heavily paved
+    high_ground_quantile: 0.50    # median HAND at/above the training median (and not low ground) = high ground
+    hard_threshold: 0.5           # P(flood) from the label model at/above this = 1
+    class_prior: 0.5              # Snorkel's default uniform class balance; one-sided LFs can't identify it (D-029)
+
+splits:                                                              # D-005
+  train: ["2024-01-01", "2025-07-31"]
+  development: ["2025-08-08", "2025-12-31"]
+  holdout: ["2026-04-01", "2026-10-31"]
+  gap_days: 7
+  frozen: true                  # evaluation_protocol.md frozen 2026-12-22 (v1.0)
+
+baseline:                                                            # §8 Stage A
+  objective: f1                   # threshold choice on train; switch to the cost ratio once D-006 is agreed
+
+evaluation:
+  split: temporal
+  freeze_holdout: true
+  random_row_split_allowed: false
+  headline_on_reviewed_labels_only: true
+  bootstrap_resamples: 1000
+  rainy_window_mm: 20.0         # D-024: ETCCDI R20mm; 35 train windows (6%), 1,923 cell-windows
+
+conformal: { alpha: 0.10, class_conditional: true, min_dev_cases_per_class: 50 }   # D-007; pooling rule D-028
+
+predict:                                                             # §11.1 daily job
+  model: stack                    # artifacts/<model>_<hazard>_all_<feature version>.joblib + its conformal file
+  hazards: [flood, heat]          # one run file per hazard
+  max_age_hours:                  # a source older than this at issue time makes cells insufficient_data
+    forecast: 36                  # day-2 values used late in the window are up to ~23 h old by rule
+    imerg-early: 12               # nominal latency 4 h
+  output_dir: ml/data/export/runs
+
+warnings: { create_drafts: true, require_human_review: true, public_notifications_enabled: false }
+
+outlook:                                                             # D-033: two-week outlook for the resident app
+  days: 14                        # windows ahead, each [12:00, 12:00) UTC like the daily job
+  run_hour_lagos: 20              # run each evening, so tomorrow's level is final the night before
+  forecast_days: 16               # live Open-Meteo forecast; ECMWF IFS 0.25 reaches 15 days, GFS 16, ICON ~7.5
+  past_days: 3                    # model rain for antecedent hours IMERG Early has not observed yet
+  amber_probability: 0.5          # same as the API's SeverityPolicy (appsettings Warnings:*)
+  red_probability: 0.8
+  confidence: { final: 1, medium: 3, low: 7 }   # largest lead (days) per label; longer leads are very_low
+  app_notifications: true         # the app alerts residents to outlook levels; it says they are automatic and unchecked
+  output_dir: ml/data/export/outlook

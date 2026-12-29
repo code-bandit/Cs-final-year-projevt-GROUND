@@ -1,0 +1,4 @@
+# Transfer test area (docs/transfer_protocol.md): Lagos State; the 55 pilot cells are removed after gridding.
+name: Lagos State without the Yaba–Bariga pilot
+bbox: null
+boundary_geojson: boundaries/lagos_state.geojson
